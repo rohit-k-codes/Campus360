@@ -1,0 +1,125 @@
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { apiFetch } from './api/client';
+import { LoginPage } from './pages/LoginPage';
+import { StudentWorkspace } from './pages/StudentWorkspace';
+import { useAppState, type SessionUser } from './state/useAppState';
+
+const OfficerDashboard = lazy(() => import('./pages/OfficerDashboard'));
+
+interface HealthInfo {
+  status: string;
+  aiConfigured: boolean;
+  smtpConfigured: boolean;
+  demoMode: boolean;
+}
+
+export function App() {
+  const { state, setState, resetSession, buildProgressExport, appendChatExchange } = useAppState();
+  const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [workspaceMode, setWorkspaceMode] = useState<'student' | 'officer'>('student');
+  const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await apiFetch<HealthInfo>('/api/health', { signal: controller.signal });
+        setHealth(res);
+      } catch {
+        // Ignore abort
+      }
+    })();
+    return () => controller.abort();
+  }, []);
+
+  const handleAuthenticated = (token: string, user: SessionUser, welcomeEmailSent: boolean) => {
+    setState((prev) => ({ ...prev, token, user }));
+    setWorkspaceMode(user.role === 'officer' ? 'officer' : 'student');
+    if (welcomeEmailSent) {
+      setWelcomeBanner(`Welcome email sent to ${user.email}.`);
+    }
+  };
+
+  return (
+    <div className="app-shell">
+      <header className="topbar">
+        <div className="brand">
+          <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none">
+            <circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="2.2" />
+            <path d="M8 12l3 3 5-6" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+          </svg>
+          <span>Campus360</span>
+          <span className="badge badge-primary">Stateless Session</span>
+        </div>
+
+        <nav aria-label="Session Controls" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+          {health && !health.aiConfigured && (
+            <span className="badge badge-warning">AI Fallback Mode</span>
+          )}
+          {state.user && (
+            <>
+              <span className="badge">
+                {state.user.email} ({state.user.role})
+              </span>
+              {state.user.role === 'officer' && (
+                <>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${workspaceMode === 'officer' ? 'btn-primary' : ''}`}
+                    onClick={() => setWorkspaceMode('officer')}
+                  >
+                    Officer View
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn btn-sm ${workspaceMode === 'student' ? 'btn-primary' : ''}`}
+                    onClick={() => setWorkspaceMode('student')}
+                  >
+                    Student View
+                  </button>
+                </>
+              )}
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => {
+                  setWelcomeBanner(null);
+                  resetSession();
+                }}
+              >
+                Sign Out
+              </button>
+            </>
+          )}
+        </nav>
+      </header>
+
+      <main className="main-container">
+        {welcomeBanner && (
+          <div className="alert alert-success" role="status">
+            {welcomeBanner}
+          </div>
+        )}
+
+        {!state.token || !state.user ? (
+          <LoginPage
+            demoMode={Boolean(health?.demoMode)}
+            onAuthenticated={handleAuthenticated}
+          />
+        ) : workspaceMode === 'officer' && state.user.role === 'officer' ? (
+          <Suspense fallback={<div className="card">Loading Officer Analytics...</div>}>
+            <OfficerDashboard token={state.token} />
+          </Suspense>
+        ) : (
+          <StudentWorkspace
+            state={state}
+            setState={setState}
+            buildProgressExport={buildProgressExport}
+            appendChatExchange={appendChatExchange}
+          />
+        )}
+      </main>
+    </div>
+  );
+}
+export default App;

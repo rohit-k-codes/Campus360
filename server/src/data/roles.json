@@ -1,0 +1,158 @@
+[
+  {
+    "id": "backend-engineer",
+    "title": "Backend Software Engineer",
+    "category": "Software Engineering",
+    "description": "Designs scalable APIs, relational data models, and reliable server-side services.",
+    "skills": [
+      { "skill": "data structures & algorithms", "weight": 10, "category": "core" },
+      { "skill": "sql", "weight": 9, "category": "core" },
+      { "skill": "rest apis", "weight": 9, "category": "core" },
+      { "skill": "node.js", "weight": 8, "category": "core" },
+      { "skill": "database design", "weight": 8, "category": "supporting" },
+      { "skill": "git", "weight": 6, "category": "supporting" },
+      { "skill": "testing & tdd", "weight": 6, "category": "supporting" },
+      { "skill": "docker", "weight": 5, "category": "bonus" },
+      { "skill": "system design", "weight": 7, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "frontend-engineer",
+    "title": "Frontend Engineer",
+    "category": "Software Engineering",
+    "description": "Builds accessible, responsive, high-performance web applications.",
+    "skills": [
+      { "skill": "javascript", "weight": 10, "category": "core" },
+      { "skill": "react", "weight": 10, "category": "core" },
+      { "skill": "html & css", "weight": 9, "category": "core" },
+      { "skill": "typescript", "weight": 8, "category": "core" },
+      { "skill": "accessibility", "weight": 6, "category": "supporting" },
+      { "skill": "git", "weight": 6, "category": "supporting" },
+      { "skill": "testing & tdd", "weight": 6, "category": "supporting" },
+      { "skill": "rest apis", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "fullstack-engineer",
+    "title": "Full-Stack Engineer",
+    "category": "Software Engineering",
+    "description": "Delivers end-to-end web products across React UI, APIs, and databases.",
+    "skills": [
+      { "skill": "javascript", "weight": 9, "category": "core" },
+      { "skill": "typescript", "weight": 9, "category": "core" },
+      { "skill": "react", "weight": 9, "category": "core" },
+      { "skill": "node.js", "weight": 8, "category": "core" },
+      { "skill": "sql", "weight": 8, "category": "core" },
+      { "skill": "rest apis", "weight": 8, "category": "supporting" },
+      { "skill": "git", "weight": 6, "category": "supporting" },
+      { "skill": "docker", "weight": 5, "category": "bonus" },
+      { "skill": "web security", "weight": 6, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "data-analyst",
+    "title": "Data Analyst",
+    "category": "Data & Analytics",
+    "description": "Transforms raw datasets into actionable business insights and dashboards.",
+    "skills": [
+      { "skill": "sql", "weight": 10, "category": "core" },
+      { "skill": "excel & spreadsheets", "weight": 9, "category": "core" },
+      { "skill": "data visualization", "weight": 9, "category": "core" },
+      { "skill": "statistics", "weight": 8, "category": "core" },
+      { "skill": "python", "weight": 7, "category": "supporting" },
+      { "skill": "pandas & numpy", "weight": 7, "category": "supporting" },
+      { "skill": "product metrics", "weight": 6, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "ml-engineer",
+    "title": "Machine Learning Engineer",
+    "category": "AI & Data Science",
+    "description": "Trains, evaluates, and deploys predictive and generative ML models.",
+    "skills": [
+      { "skill": "python", "weight": 10, "category": "core" },
+      { "skill": "machine learning", "weight": 10, "category": "core" },
+      { "skill": "pandas & numpy", "weight": 9, "category": "core" },
+      { "skill": "statistics", "weight": 8, "category": "core" },
+      { "skill": "deep learning", "weight": 7, "category": "supporting" },
+      { "skill": "sql", "weight": 6, "category": "supporting" },
+      { "skill": "git", "weight": 5, "category": "supporting" },
+      { "skill": "docker", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "devops-cloud",
+    "title": "DevOps & Cloud Engineer",
+    "category": "Infrastructure",
+    "description": "Automates CI/CD pipelines, container orchestration, and cloud reliability.",
+    "skills": [
+      { "skill": "linux", "weight": 10, "category": "core" },
+      { "skill": "docker", "weight": 10, "category": "core" },
+      { "skill": "ci/cd", "weight": 9, "category": "core" },
+      { "skill": "cloud fundamentals", "weight": 9, "category": "core" },
+      { "skill": "kubernetes", "weight": 7, "category": "supporting" },
+      { "skill": "git", "weight": 7, "category": "supporting" },
+      { "skill": "http & networking", "weight": 6, "category": "supporting" },
+      { "skill": "python", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "cybersecurity-analyst",
+    "title": "Cybersecurity Analyst",
+    "category": "Security",
+    "description": "Secures web applications, networks, and campus systems against threats.",
+    "skills": [
+      { "skill": "web security", "weight": 10, "category": "core" },
+      { "skill": "owasp & appsec", "weight": 10, "category": "core" },
+      { "skill": "http & networking", "weight": 9, "category": "core" },
+      { "skill": "linux", "weight": 8, "category": "core" },
+      { "skill": "python", "weight": 6, "category": "supporting" },
+      { "skill": "sql", "weight": 6, "category": "supporting" },
+      { "skill": "cloud fundamentals", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "qa-automation",
+    "title": "QA & Test Automation Engineer",
+    "category": "Quality Engineering",
+    "description": "Designs automated test suites, API checks, and release quality gates.",
+    "skills": [
+      { "skill": "testing & tdd", "weight": 10, "category": "core" },
+      { "skill": "playwright & selenium", "weight": 10, "category": "core" },
+      { "skill": "javascript", "weight": 8, "category": "core" },
+      { "skill": "rest apis", "weight": 7, "category": "supporting" },
+      { "skill": "git", "weight": 7, "category": "supporting" },
+      { "skill": "ci/cd", "weight": 6, "category": "supporting" },
+      { "skill": "sql", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "mobile-developer",
+    "title": "Mobile App Developer",
+    "category": "Software Engineering",
+    "description": "Creates cross-platform mobile experiences with offline resilience and APIs.",
+    "skills": [
+      { "skill": "react native", "weight": 10, "category": "core" },
+      { "skill": "javascript", "weight": 9, "category": "core" },
+      { "skill": "typescript", "weight": 8, "category": "core" },
+      { "skill": "react", "weight": 8, "category": "supporting" },
+      { "skill": "rest apis", "weight": 7, "category": "supporting" },
+      { "skill": "git", "weight": 6, "category": "supporting" },
+      { "skill": "testing & tdd", "weight": 5, "category": "bonus" }
+    ]
+  },
+  {
+    "id": "product-analyst",
+    "title": "Product & Business Analyst",
+    "category": "Product & Strategy",
+    "description": "Drives product decisions with funnel metrics, SQL queries, and A/B tests.",
+    "skills": [
+      { "skill": "product metrics", "weight": 10, "category": "core" },
+      { "skill": "sql", "weight": 9, "category": "core" },
+      { "skill": "statistics", "weight": 8, "category": "core" },
+      { "skill": "excel & spreadsheets", "weight": 8, "category": "supporting" },
+      { "skill": "data visualization", "weight": 8, "category": "supporting" },
+      { "skill": "python", "weight": 5, "category": "bonus" }
+    ]
+  }
+]

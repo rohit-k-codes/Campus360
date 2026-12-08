@@ -1,0 +1,412 @@
+[
+  {
+    "id": "q-sql-e1",
+    "skill": "sql",
+    "difficulty": "easy",
+    "prompt": "Which SQL clause filters rows BEFORE grouping with GROUP BY?",
+    "options": ["HAVING", "WHERE", "ORDER BY", "DISTINCT"],
+    "correctIndex": 1,
+    "explanation": "WHERE filters individual rows prior to aggregation; HAVING filters groups after GROUP BY."
+  },
+  {
+    "id": "q-sql-m1",
+    "skill": "sql",
+    "difficulty": "medium",
+    "prompt": "What does a LEFT JOIN return when there is no matching row in the right table?",
+    "options": [
+      "The left row is omitted",
+      "The left row is returned with NULLs for right-table columns",
+      "An error is thrown",
+      "A Cartesian product is created"
+    ],
+    "correctIndex": 1,
+    "explanation": "LEFT JOIN preserves all rows from the left table and fills unmatched right-table columns with NULL."
+  },
+  {
+    "id": "q-sql-h1",
+    "skill": "sql",
+    "difficulty": "hard",
+    "prompt": "Which window function assigns consecutive ranks without gaps when ties occur?",
+    "options": ["RANK()", "ROW_NUMBER()", "DENSE_RANK()", "NTILE(4)"],
+    "correctIndex": 2,
+    "explanation": "DENSE_RANK() assigns identical ranks to ties without skipping subsequent rank numbers."
+  },
+  {
+    "id": "q-dsa-e1",
+    "skill": "data structures & algorithms",
+    "difficulty": "easy",
+    "prompt": "What is the average-case time complexity of looking up a key in a hash table?",
+    "options": ["O(1)", "O(log n)", "O(n)", "O(n log n)"],
+    "correctIndex": 0,
+    "explanation": "With a good hash function and load factor, hash table lookup is O(1) on average."
+  },
+  {
+    "id": "q-dsa-m1",
+    "skill": "data structures & algorithms",
+    "difficulty": "medium",
+    "prompt": "Which traversal of a Binary Search Tree yields elements in sorted ascending order?",
+    "options": ["Pre-order", "In-order", "Post-order", "Level-order"],
+    "correctIndex": 1,
+    "explanation": "In-order traversal visits Left -> Root -> Right, producing sorted values in a BST."
+  },
+  {
+    "id": "q-dsa-h1",
+    "skill": "data structures & algorithms",
+    "difficulty": "hard",
+    "prompt": "Kahn's algorithm for topological sorting detects a cycle in a directed graph when:",
+    "options": [
+      "Any node has out-degree 0",
+      "The number of visited nodes is less than total vertices",
+      "The queue initially has more than one node",
+      "All edges have unit weight"
+    ],
+    "correctIndex": 1,
+    "explanation": "If a cycle exists, nodes in the cycle never reach in-degree 0, so fewer than V nodes are processed."
+  },
+  {
+    "id": "q-js-e1",
+    "skill": "javascript",
+    "difficulty": "easy",
+    "prompt": "Which operator checks both value and type equality without coercion in JavaScript?",
+    "options": ["==", "===", "=", "!="],
+    "correctIndex": 1,
+    "explanation": "Strict equality (===) compares both type and value without implicit type coercion."
+  },
+  {
+    "id": "q-js-m1",
+    "skill": "javascript",
+    "difficulty": "medium",
+    "prompt": "In the JavaScript event loop, which queue has higher priority after the call stack empties?",
+    "options": [
+      "Macrotask queue (setTimeout)",
+      "Microtask queue (Promise.then)",
+      "I/O callback queue",
+      "Render animation frame queue"
+    ],
+    "correctIndex": 1,
+    "explanation": "All pending microtasks (e.g., Promise callbacks) drain before the next macrotask runs."
+  },
+  {
+    "id": "q-js-h1",
+    "skill": "javascript",
+    "difficulty": "hard",
+    "prompt": "What does Object.freeze(obj) guarantee on a nested object?",
+    "options": [
+      "Deep immutability across all nested objects",
+      "Shallow immutability on top-level properties only",
+      "Automatic cloning on mutation",
+      "Prevention of prototype lookup"
+    ],
+    "correctIndex": 1,
+    "explanation": "Object.freeze is shallow; nested object references can still be mutated unless recursively frozen."
+  },
+  {
+    "id": "q-ts-e1",
+    "skill": "typescript",
+    "difficulty": "easy",
+    "prompt": "Which TypeScript type is safer than `any` when a value's type is not yet known?",
+    "options": ["object", "unknown", "never", "void"],
+    "correctIndex": 1,
+    "explanation": "`unknown` forces type narrowing before performing operations, preserving type safety."
+  },
+  {
+    "id": "q-ts-m1",
+    "skill": "typescript",
+    "difficulty": "medium",
+    "prompt": "What does the utility type `Pick<T, K>` produce?",
+    "options": [
+      "All properties of T except K",
+      "A type with only the properties K from T",
+      "Makes all properties of T optional",
+      "Extracts return type of function T"
+    ],
+    "correctIndex": 1,
+    "explanation": "`Pick<T, K>` constructs a type by selecting the subset of properties K from T."
+  },
+  {
+    "id": "q-ts-h1",
+    "skill": "typescript",
+    "difficulty": "hard",
+    "prompt": "In a discriminated union switch statement, assigning the default branch to `never` achieves:",
+    "options": [
+      "Runtime exception suppression",
+      "Compile-time exhaustiveness checking",
+      "Automatic JSON serialization",
+      "Dynamic type casting"
+    ],
+    "correctIndex": 1,
+    "explanation": "Assigning an unhandled union member to `never` fails compilation if a new variant is added."
+  },
+  {
+    "id": "q-react-e1",
+    "skill": "react",
+    "difficulty": "easy",
+    "prompt": "Why should list items rendered with `.map()` in React have a stable `key` prop?",
+    "options": [
+      "To style elements automatically",
+      "To help React's reconciliation identify which items changed, added, or removed",
+      "To enable CSS grid layout",
+      "To prevent XSS attacks"
+    ],
+    "correctIndex": 1,
+    "explanation": "Stable keys let React match elements across renders instead of recreating DOM nodes."
+  },
+  {
+    "id": "q-react-m1",
+    "skill": "react",
+    "difficulty": "medium",
+    "prompt": "When should you return a cleanup function from `useEffect`?",
+    "options": [
+      "Only on initial mount",
+      "To cancel subscriptions, timers, or AbortControllers before re-running or unmounting",
+      "Whenever state updates",
+      "To memoize JSX output"
+    ],
+    "correctIndex": 1,
+    "explanation": "Cleanup functions prevent memory leaks and race conditions from stale listeners or fetches."
+  },
+  {
+    "id": "q-react-h1",
+    "skill": "react",
+    "difficulty": "hard",
+    "prompt": "How does `React.lazy` with `Suspense` improve initial page load?",
+    "options": [
+      "It caches API responses in localStorage",
+      "It code-splits route/component chunks so they load on demand",
+      "It disables hydration",
+      "It converts CSS to inline styles"
+    ],
+    "correctIndex": 1,
+    "explanation": "Code-splitting defers downloading non-critical component bundles until they are rendered."
+  },
+  {
+    "id": "q-node-e1",
+    "skill": "node.js",
+    "difficulty": "easy",
+    "prompt": "Which module in Node.js provides cryptographically secure random integers?",
+    "options": ["Math.random", "node:crypto (randomInt)", "node:os", "node:path"],
+    "correctIndex": 1,
+    "explanation": "`crypto.randomInt` uses the OS CSPRNG, unlike `Math.random()`."
+  },
+  {
+    "id": "q-node-m1",
+    "skill": "node.js",
+    "difficulty": "medium",
+    "prompt": "Why should CPU-heavy synchronous work be avoided on Express request handlers?",
+    "options": [
+      "Express deletes req.body",
+      "It blocks the single-threaded event loop for all concurrent requests",
+      "Node.js crashes above 10ms",
+      "It disables TLS"
+    ],
+    "correctIndex": 1,
+    "explanation": "Blocking the event loop stalls all incoming I/O and HTTP requests on that process."
+  },
+  {
+    "id": "q-node-h1",
+    "skill": "node.js",
+    "difficulty": "hard",
+    "prompt": "What is the security benefit of using `crypto.timingSafeEqual` for HMAC/OTP checks?",
+    "options": [
+      "It compresses the token",
+      "It prevents timing side-channel attacks by comparing in constant time",
+      "It encrypts the payload",
+      "It bypasses UTF-8 encoding"
+    ],
+    "correctIndex": 1,
+    "explanation": "Constant-time comparison prevents attackers from inferring matching prefix bytes via response latency."
+  },
+  {
+    "id": "q-rest-e1",
+    "skill": "rest apis",
+    "difficulty": "easy",
+    "prompt": "Which HTTP status code indicates a request failed schema/input validation?",
+    "options": ["200 OK", "302 Found", "400 Bad Request", "503 Service Unavailable"],
+    "correctIndex": 2,
+    "explanation": "400 (or 422) indicates a client-side validation or malformed request error."
+  },
+  {
+    "id": "q-rest-m1",
+    "skill": "rest apis",
+    "difficulty": "medium",
+    "prompt": "Which HTTP methods are idempotent by specification?",
+    "options": ["POST and PATCH", "GET, PUT, and DELETE", "POST and GET", "CONNECT only"],
+    "correctIndex": 1,
+    "explanation": "Repeating GET, PUT, or DELETE produces the same server resource state as a single call."
+  },
+  {
+    "id": "q-rest-h1",
+    "skill": "rest apis",
+    "difficulty": "hard",
+    "prompt": "Why should an API reject unknown JSON keys with strict schema validation?",
+    "options": [
+      "To speed up DNS lookup",
+      "To prevent mass-assignment / parameter pollution vulnerabilities",
+      "To enable CORS",
+      "To compress responses"
+    ],
+    "correctIndex": 1,
+    "explanation": "Strict schemas block unexpected fields like `role: 'admin'` from slipping into handlers."
+  },
+  {
+    "id": "q-py-e1",
+    "skill": "python",
+    "difficulty": "easy",
+    "prompt": "Which Python data structure maintains unique elements with O(1) average membership checks?",
+    "options": ["list", "tuple", "set", "deque"],
+    "correctIndex": 2,
+    "explanation": "`set` is hash-backed, storing unique items with O(1) average `in` checks."
+  },
+  {
+    "id": "q-py-m1",
+    "skill": "python",
+    "difficulty": "medium",
+    "prompt": "What is the main advantage of a Python generator over returning a full list?",
+    "options": [
+      "Faster sorting",
+      "Lazy evaluation that yields items one at a time with O(1) memory",
+      "Automatic multi-core parallelism",
+      "Static type checking"
+    ],
+    "correctIndex": 1,
+    "explanation": "Generators compute values on demand without materializing the entire sequence in memory."
+  },
+  {
+    "id": "q-docker-e1",
+    "skill": "docker",
+    "difficulty": "easy",
+    "prompt": "Which file defines the steps to build a Docker container image?",
+    "options": ["docker-compose.yml", "Dockerfile", "package.json", ".dockerignore"],
+    "correctIndex": 1,
+    "explanation": "A `Dockerfile` contains instructions (FROM, COPY, RUN, CMD) to build an image."
+  },
+  {
+    "id": "q-docker-m1",
+    "skill": "docker",
+    "difficulty": "medium",
+    "prompt": "Why are multi-stage Docker builds used in production?",
+    "options": [
+      "To run multiple databases in one container",
+      "To exclude build tools and devDependencies from the final runtime image",
+      "To bypass Linux namespaces",
+      "To disable caching"
+    ],
+    "correctIndex": 1,
+    "explanation": "Multi-stage builds keep production images small and reduce the attack surface."
+  },
+  {
+    "id": "q-sec-e1",
+    "skill": "web security",
+    "difficulty": "easy",
+    "prompt": "Which HTTP security header restricts where scripts, styles, and frames can load from?",
+    "options": ["Content-Security-Policy", "Accept-Encoding", "Cache-Control", "ETag"],
+    "correctIndex": 0,
+    "explanation": "Content-Security-Policy (CSP) mitigates XSS and data injection by whitelisting resource origins."
+  },
+  {
+    "id": "q-sec-m1",
+    "skill": "web security",
+    "difficulty": "medium",
+    "prompt": "How do you prevent CRLF header injection when constructing email headers from user input?",
+    "options": [
+      "Base64-encode the body",
+      "Strip \\r and \\n characters from all header values",
+      "Use HTTP instead of HTTPS",
+      "Increase the timeout"
+    ],
+    "correctIndex": 1,
+    "explanation": "Stripping CR/LF prevents attackers from injecting extra headers like `Bcc:` into SMTP headers."
+  },
+  {
+    "id": "q-ml-e1",
+    "skill": "machine learning",
+    "difficulty": "easy",
+    "prompt": "Why do we split data into training and test sets before evaluating an ML model?",
+    "options": [
+      "To make the dataset smaller",
+      "To measure generalization on unseen data and detect overfitting",
+      "To remove missing values",
+      "To normalize features"
+    ],
+    "correctIndex": 1,
+    "explanation": "Evaluating on held-out test data verifies the model generalizes rather than memorizing training rows."
+  },
+  {
+    "id": "q-ml-m1",
+    "skill": "machine learning",
+    "difficulty": "medium",
+    "prompt": "Which metric is most informative for an imbalanced binary classifier (e.g., 2% positive class)?",
+    "options": ["Raw accuracy", "Precision-Recall / F1-score", "Mean Squared Error", "R-squared"],
+    "correctIndex": 1,
+    "explanation": "Accuracy can be 98% by always predicting negative; Precision, Recall, and F1 capture minority class performance."
+  },
+  {
+    "id": "q-git-e1",
+    "skill": "git",
+    "difficulty": "easy",
+    "prompt": "Which command creates a new branch and switches to it immediately?",
+    "options": ["git branch new-feat", "git checkout -b new-feat", "git merge new-feat", "git stash"],
+    "correctIndex": 1,
+    "explanation": "`git checkout -b <name>` (or `git switch -c <name>`) creates and checks out the branch."
+  },
+  {
+    "id": "q-linux-e1",
+    "skill": "linux",
+    "difficulty": "easy",
+    "prompt": "What does `chmod 600 secret.key` do on Linux?",
+    "options": [
+      "Makes the file executable by everyone",
+      "Grants read/write to the owner only, no access to group or others",
+      "Deletes the file",
+      "Compresses the file"
+    ],
+    "correctIndex": 1,
+    "explanation": "600 = rw------- (owner read/write, zero permissions for group and world)."
+  },
+  {
+    "id": "q-tdd-e1",
+    "skill": "testing & tdd",
+    "difficulty": "easy",
+    "prompt": "Why should external APIs and SMTP servers be mocked in unit/integration tests?",
+    "options": [
+      "To make tests deterministic, fast, and free of network flakiness or side effects",
+      "Because TypeScript cannot compile network calls",
+      "To skip assertions",
+      "To increase bundle size"
+    ],
+    "correctIndex": 0,
+    "explanation": "Mocks isolate the unit under test and avoid real network calls, rate limits, or costs."
+  },
+  {
+    "id": "q-stats-e1",
+    "skill": "statistics",
+    "difficulty": "easy",
+    "prompt": "Which measure of central tendency is least affected by extreme outliers?",
+    "options": ["Mean", "Median", "Range", "Variance"],
+    "correctIndex": 1,
+    "explanation": "The median depends only on the middle rank, making it robust to extreme outliers."
+  },
+  {
+    "id": "q-html-e1",
+    "skill": "html & css",
+    "difficulty": "easy",
+    "prompt": "Which HTML element is most appropriate for the primary navigation links of a web app?",
+    "options": ["<div>", "<nav>", "<span>", "<section>"],
+    "correctIndex": 1,
+    "explanation": "`<nav>` provides semantic landmark navigation for screen readers and assistive tech."
+  },
+  {
+    "id": "q-cloud-e1",
+    "skill": "cloud fundamentals",
+    "difficulty": "easy",
+    "prompt": "What does horizontal scaling mean in cloud architecture?",
+    "options": [
+      "Upgrading CPU/RAM on a single server",
+      "Adding more stateless server instances behind a load balancer",
+      "Increasing disk block size",
+      "Disabling TLS"
+    ],
+    "correctIndex": 1,
+    "explanation": "Horizontal scaling adds more instances, which works seamlessly when services are stateless."
+  }
+]
