@@ -8,7 +8,8 @@ const MIN_SECRET_LENGTH = 32;
 const EnvSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
-  APP_ORIGIN: z.string().trim().default('http://localhost:5173'),
+  APP_ORIGIN: z.string().trim().url().optional(),
+  VERCEL_URL: z.string().trim().optional(),
   JWT_SECRET: z.string().min(MIN_SECRET_LENGTH, 'JWT_SECRET must be at least 32 characters'),
   OTP_SECRET: z.string().min(MIN_SECRET_LENGTH, 'OTP_SECRET must be at least 32 characters'),
   SESSION_TTL_MINUTES: z.coerce.number().int().min(15).max(60).default(30),
@@ -89,6 +90,17 @@ function normalizeSmtpPass(raw: string): string {
   return raw.replace(/[\s"']/g, '');
 }
 
+function resolveAppOrigin(appOrigin?: string, vercelUrl?: string): string {
+  const candidate =
+    appOrigin ??
+    (vercelUrl
+      ? /^https?:\/\//i.test(vercelUrl)
+        ? vercelUrl
+        : `https://${vercelUrl}`
+      : 'http://localhost:5173');
+  return new URL(candidate).origin;
+}
+
 export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
   if (!envSource && process.env.NODE_ENV !== 'test') {
     loadRootEnvFile();
@@ -114,7 +126,7 @@ export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
   return {
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
-    appOrigin: data.APP_ORIGIN,
+    appOrigin: resolveAppOrigin(data.APP_ORIGIN, data.VERCEL_URL),
     jwtSecret: data.JWT_SECRET,
     otpHmacSecret: data.OTP_SECRET,
     sessionTtlMinutes: data.SESSION_TTL_MINUTES,

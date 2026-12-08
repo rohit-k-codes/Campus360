@@ -75,7 +75,7 @@ export function createApp(deps: AppDependencies): Express {
           scriptSrc: ["'self'"],
           styleSrc: ["'self'"],
           imgSrc: ["'self'", 'data:'],
-          connectSrc: ["'self'"],
+          connectSrc: ["'self'", config.appOrigin],
           fontSrc: ["'self'"],
           objectSrc: ["'none'"],
           baseUri: ["'self'"],
@@ -174,7 +174,7 @@ export function createApp(deps: AppDependencies): Express {
   const clientDistDir = path.resolve(process.cwd(), 'dist/client');
   // The static directory is deployment configuration, never derived from request data.
   // eslint-disable-next-line security/detect-non-literal-fs-filename
-  if (fs.existsSync(clientDistDir)) {
+  if (!process.env.VERCEL && fs.existsSync(clientDistDir)) {
     app.use(
       '/assets',
       express.static(path.join(clientDistDir, 'assets'), {

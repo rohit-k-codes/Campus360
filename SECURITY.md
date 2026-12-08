@@ -24,7 +24,7 @@
 ## 3. Known Limitations
 
 1. **Stateless OTP Replay Window**: A used challenge `jti` is tracked in process memory for its 10-minute TTL. If the server restarts or scales horizontally across multiple instances, a captured OTP + challenge could theoretically be replayed within the remaining minutes of its 10-minute window.
-2. **Ephemeral Rate Limits**: In-memory rate-limit counters and the daily Gemini cap reset if the process restarts.
+2. **Ephemeral Rate Limits**: In-memory rate-limit counters and the daily Gemini cap are per process/function instance. They reset on process restart or Vercel cold start and are not shared across concurrent instances.
 3. **No Scheduled Emails**: Because the server stores no user state or background jobs, reminders are delivered on-demand with `.ics` calendar invites so the user's own calendar manages scheduling.
 4. **No Refresh Tokens**: Sessions last 45 minutes (`SESSION_TTL_MINUTES`); expiry requires a quick OTP re-login.
 

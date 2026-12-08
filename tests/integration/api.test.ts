@@ -91,6 +91,7 @@ describe('Campus360 API Integration', () => {
     expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
     expect(response.headers['permissions-policy']).toContain('geolocation=()');
     expect(response.headers['content-security-policy']).toContain("style-src 'self'");
+    expect(response.headers['content-security-policy']).toContain('https://campus.example.edu');
     expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(response.headers['content-security-policy']).not.toMatch(/unsafe-inline|unsafe-eval/);
     expect((await request(app).get('/.well-known/security.txt')).status).toBe(200);
@@ -106,10 +107,26 @@ describe('Campus360 API Integration', () => {
 
   it('exposes /api/health without leaking secrets', async () => {
     const { app } = createTestHarness();
+    expect(app.get('trust proxy')).toBe(1);
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.body).not.toHaveProperty('jwtSecret');
+
+    expect((await request(app).get('/api/config')).status).toBe(200);
+    const unknownApi = await request(app).get('/api/not-a-route');
+    expect(unknownApi.status).toBe(404);
+    expect(unknownApi.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('does not serve client static files from a Vercel function', async () => {
+    vi.stubEnv('VERCEL', '1');
+    try {
+      const { app } = createTestHarness();
+      expect((await request(app).get('/index.html')).status).toBe(404);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('creates a demo session without OTP and exposes student plus seeded officer analytics', async () => {

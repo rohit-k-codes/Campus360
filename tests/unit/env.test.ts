@@ -31,6 +31,18 @@ describe('environment configuration', () => {
     expect(config.geminiFallbackModels).toEqual(['secondary-model', 'third-model']);
   });
 
+  it('uses the Vercel URL as the app-origin fallback, with APP_ORIGIN taking precedence', () => {
+    expect(configFor({ VERCEL_URL: 'campus-preview.vercel.app' }).appOrigin).toBe(
+      'https://campus-preview.vercel.app',
+    );
+    expect(
+      configFor({
+        APP_ORIGIN: 'https://campus.example.edu/path',
+        VERCEL_URL: 'campus-preview.vercel.app',
+      }).appOrigin,
+    ).toBe('https://campus.example.edu');
+  });
+
   it('enables demo login by default only in development', () => {
     const secrets = {
       JWT_SECRET: 'unit-test-jwt-secret-at-least-32-characters',

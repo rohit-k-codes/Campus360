@@ -92,22 +92,23 @@ All AI features receive only the selected role, skills, readiness, study capacit
 
 ## Environment Variables
 
-| Variable                                        | Required | Default                 | Description                                                         |
-| ----------------------------------------------- | -------- | ----------------------- | ------------------------------------------------------------------- |
-| `NODE_ENV`                                      | Yes      | `development`           | `development`, `test`, or `production`                              |
-| `PORT`                                          | No       | `3000`                  | HTTP server port                                                    |
-| `APP_ORIGIN`                                    | Yes      | `http://localhost:5173` | Allowed CORS origin                                                 |
-| `JWT_SECRET`                                    | Yes      | —                       | Min 32-char secret for session & challenge JWTs                     |
-| `OTP_SECRET`                                    | Yes      | —                       | Min 32-char secret for OTP HMACs                                    |
-| `SESSION_TTL_MINUTES`                           | No       | `30`                    | Session JWT lifetime (15–60)                                        |
-| `OFFICER_EMAILS`                                | No       | `""`                    | Comma-separated allowlist of officer emails                         |
-| `ALLOWED_EMAIL_DOMAINS`                         | No       | `""`                    | Optional comma-separated campus email domains                       |
-| `DEMO_LOGIN_ENABLED`                            | No       | `true` in development   | Enables the no-email demo entry point; set explicitly in deployment |
-| `GEMINI_API_KEY`                                | No       | `""`                    | Gemini API key (server-side only; falls back if empty)              |
-| `GEMINI_MODEL`                                  | No       | `gemini-2.5-flash`      | Gemini model ID                                                     |
-| `GEMINI_FALLBACK_MODELS`                        | No       | `""`                    | Comma-separated alternate model IDs                                 |
-| `GEMINI_DAILY_CAP`                              | No       | `500`                   | Global daily AI call cap                                            |
-| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No       | —                       | Pooled TLS SMTP configuration                                       |
+| Variable                                        | Required | Default                   | Description                                                          |
+| ----------------------------------------------- | -------- | ------------------------- | -------------------------------------------------------------------- |
+| `NODE_ENV`                                      | Yes      | `development`             | `development`, `test`, or `production`                               |
+| `PORT`                                          | No       | `3000`                    | HTTP server port                                                     |
+| `APP_ORIGIN`                                    | No       | `VERCEL_URL` or localhost | Allowed CORS origin and CSP `connect-src`; overrides Vercel fallback |
+| `VERCEL_URL`                                    | No       | Vercel-provided           | Used as the app-origin fallback when `APP_ORIGIN` is unset           |
+| `JWT_SECRET`                                    | Yes      | —                         | Min 32-char secret for session & challenge JWTs                      |
+| `OTP_SECRET`                                    | Yes      | —                         | Min 32-char secret for OTP HMACs                                     |
+| `SESSION_TTL_MINUTES`                           | No       | `30`                      | Session JWT lifetime (15–60)                                         |
+| `OFFICER_EMAILS`                                | No       | `""`                      | Comma-separated allowlist of officer emails                          |
+| `ALLOWED_EMAIL_DOMAINS`                         | No       | `""`                      | Optional comma-separated campus email domains                        |
+| `DEMO_LOGIN_ENABLED`                            | No       | `true` in development     | Enables the no-email demo entry point; set explicitly in deployment  |
+| `GEMINI_API_KEY`                                | No       | `""`                      | Gemini API key (server-side only; falls back if empty)               |
+| `GEMINI_MODEL`                                  | No       | `gemini-2.5-flash`        | Gemini model ID                                                      |
+| `GEMINI_FALLBACK_MODELS`                        | No       | `""`                      | Comma-separated alternate model IDs                                  |
+| `GEMINI_DAILY_CAP`                              | No       | `500`                     | Global daily AI call cap                                             |
+| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No       | —                         | Pooled TLS SMTP configuration                                        |
 
 ---
 
@@ -143,6 +144,14 @@ Select **Try the demo (no sign-in)** on the login page. It opens a 20-minute stu
 3. Set `APP_ORIGIN` (your Render URL), `OFFICER_EMAILS`, `GEMINI_API_KEY`, and `SMTP_*` variables in Render's dashboard (`JWT_SECRET` and `OTP_SECRET` are auto-generated by `render.yaml`).
 
 **Live Demo URL:** `https://campus360.onrender.com` _(replace with your deployed URL)_
+
+## Deploy on Vercel
+
+1. Import the GitHub repository into Vercel and keep the repository root as the project root.
+2. Use the included `vercel.json`: it runs `npm run build`, publishes `dist/client` to the CDN, routes `/api/*` to the Express function, and rewrites other application routes to the SPA entry point.
+3. Configure `JWT_SECRET` and `OTP_SECRET` as random secrets of at least 32 characters. Set `APP_ORIGIN` to the deployed app origin (recommended for custom domains); if unset, the server derives it from Vercel's `VERCEL_URL`.
+4. Configure `DEMO_LOGIN_ENABLED`, `GEMINI_API_KEY`, and any required `SMTP_*`, officer, and campus-domain variables in Vercel's project settings. Redeploy after changing environment variables.
+5. Confirm the deployment at `/api/health`. The Express function has `maxDuration: 300` seconds, the highest duration available on Vercel Hobby and compatible with the standard plan. This accommodates the 30-second Gemini request timeout, its single retry, and a primary model plus two fallback models. See [Vercel function duration limits](https://vercel.com/docs/functions/configuring-functions/duration).
 
 ---
 

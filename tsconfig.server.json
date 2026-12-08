@@ -5,6 +5,6 @@
     "rootDir": ".",
     "noEmit": false
   },
-  "include": ["server/src/**/*.ts", "shared/src/**/*.ts"],
+  "include": ["api/**/*.ts", "server/src/**/*.ts", "shared/src/**/*.ts"],
   "exclude": ["node_modules", "dist", "client", "tests"]
 }

@@ -331,7 +331,8 @@ function stripJsonFence(text: string): string {
 export class GeminiService {
   private readonly models: readonly string[];
   private readonly dailyCap: number;
-  private readonly client: GeminiClientLike | null;
+  private client: GeminiClientLike | null;
+  private readonly apiKey: string;
   private readonly apiKeyForRedaction: string;
   private currentUtcDay: string;
   private dailyCallCount = 0;
@@ -351,16 +352,17 @@ export class GeminiService {
       ),
     );
     this.dailyCap = options.dailyCap;
+    this.apiKey = options.apiKey;
     this.apiKeyForRedaction = options.apiKey;
     this.currentUtcDay = new Date().toISOString().slice(0, 10);
+    this.client = options.client ?? null;
+  }
 
-    if (options.client) {
-      this.client = options.client;
-    } else if (options.apiKey) {
-      this.client = new RealGeminiClient(options.apiKey);
-    } else {
-      this.client = null;
+  private getClient(): GeminiClientLike | null {
+    if (!this.client && this.apiKey) {
+      this.client = new RealGeminiClient(this.apiKey);
     }
+    return this.client;
   }
 
   private checkAndIncrementDailyCap(): boolean {
@@ -388,7 +390,7 @@ export class GeminiService {
     userText: readonly string[],
     rateLimitRetry: RateLimitRetryState,
   ): Promise<{ text: string } | { failure: GeminiFailure }> {
-    if (!this.client) {
+    if (!this.getClient()) {
       return {
         failure: {
           step: 'API call',
@@ -459,7 +461,8 @@ export class GeminiService {
     userText: readonly string[],
     rateLimitRetry: RateLimitRetryState,
   ): Promise<string> {
-    if (!this.client) {
+    const client = this.getClient();
+    if (!client) {
       throw new Error('Gemini client is unavailable');
     }
     while (true) {
@@ -479,14 +482,14 @@ export class GeminiService {
 
       try {
         const request = responseSchema
-          ? this.client.generateJson({
+          ? client.generateJson({
               model,
               systemInstruction,
               prompt,
               signal: controller.signal,
               responseSchema,
             })
-          : this.client.generateText({
+          : client.generateText({
               model,
               systemInstruction,
               prompt,
@@ -541,7 +544,7 @@ export class GeminiService {
     extraSystemRule = '',
     userText: readonly string[] = [],
   ): Promise<AiResult<T>> {
-    if (!this.client || !this.checkAndIncrementDailyCap()) {
+    if (!this.getClient() || !this.checkAndIncrementDailyCap()) {
       return this.fallbackResult(fallbackFactory);
     }
 
@@ -606,7 +609,7 @@ export class GeminiService {
     userText: readonly string[],
     extraSystemRule = '',
   ): Promise<AiResult<ChatReply>> {
-    if (!this.client || !this.checkAndIncrementDailyCap()) {
+    if (!this.getClient() || !this.checkAndIncrementDailyCap()) {
       return this.fallbackResult(fallbackFactory);
     }
 
@@ -640,7 +643,7 @@ export class GeminiService {
   }
 
   async checkHealth(): Promise<{ ok: boolean; status: number | null; errorCode: string | null }> {
-    if (!this.client) {
+    if (!this.getClient()) {
       return { ok: false, status: null, errorCode: 'NOT_CONFIGURED' };
     }
 

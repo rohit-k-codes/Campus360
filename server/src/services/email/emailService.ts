@@ -100,45 +100,62 @@ export class EmailService {
   private readonly from: string;
   private readonly configured: boolean;
   private readonly batchDelayMs: number;
-  private readonly transport: EmailTransportLike | null;
+  private readonly transportOptions: Omit<EmailServiceOptions, 'batchDelayMs' | 'transport'> | null;
+  private transport: EmailTransportLike | null;
 
   constructor(options: EmailServiceOptions) {
     this.from = stripHeaderCrlf(options.from);
     this.configured = options.configured || Boolean(options.transport);
     this.batchDelayMs = options.batchDelayMs ?? 50;
-
-    if (options.transport) {
-      this.transport = options.transport;
-    } else if (options.configured) {
-      const transporter: Transporter = nodemailer.createTransport({
-        host: options.host,
-        port: options.port,
-        secure: options.secure,
-        requireTLS: true,
-        pool: true,
-        maxConnections: 5,
-        maxMessages: 100,
-        auth: {
-          user: options.user,
-          pass: options.pass,
-        },
-        tls: {
-          minVersion: 'TLSv1.2',
-        },
-      });
-      this.transport = transporter;
-    } else {
-      this.transport = null;
-    }
+    this.transport = options.transport ?? null;
+    this.transportOptions =
+      options.configured && !options.transport
+        ? {
+            host: options.host,
+            port: options.port,
+            secure: options.secure,
+            user: options.user,
+            pass: options.pass,
+            from: options.from,
+            configured: options.configured,
+          }
+        : null;
   }
 
   isConfigured(): boolean {
-    return this.configured && this.transport !== null;
+    return this.configured;
+  }
+
+  private getTransport(): EmailTransportLike | null {
+    if (this.transport || !this.transportOptions) {
+      return this.transport;
+    }
+
+    const options = this.transportOptions;
+    const transporter: Transporter = nodemailer.createTransport({
+      host: options.host,
+      port: options.port,
+      secure: options.secure,
+      requireTLS: true,
+      pool: true,
+      maxConnections: 5,
+      maxMessages: 100,
+      auth: {
+        user: options.user,
+        pass: options.pass,
+      },
+      tls: {
+        minVersion: 'TLSv1.2',
+      },
+    });
+    this.transport = transporter;
+    return this.transport;
   }
 
   async verifyTransport(): Promise<void> {
-    if (this.transport?.verify) {
-      await this.transport.verify();
+    const transport = this.getTransport();
+    if (transport?.verify) {
+      await transport.verify();
     }
   }
 
@@ -149,8 +166,9 @@ export class EmailService {
   ): Promise<{ sent: boolean; messageId?: string; skipped?: boolean }> {
     const cleanTo = stripHeaderCrlf(to);
     const cleanSubject = stripHeaderCrlf(rendered.subject);
+    const transport = this.getTransport();
 
-    if (!this.transport) {
+    if (!transport) {
       logger.info(
         { recipient: maskEmail(cleanTo), subject: cleanSubject },
         'SMTP not configured; email send skipped',
@@ -158,7 +176,7 @@ export class EmailService {
       return { sent: false, skipped: true };
     }
 
-    const info = await this.transport.sendMail({
+    const info = await transport.sendMail({
       from: this.from,
       to: cleanTo,
       replyTo: this.from,
@@ -243,13 +261,14 @@ export class EmailService {
     attachments?: EmailAttachment[],
   ): Promise<BulkSendSummary> {
     const { valid, invalid } = parseAndValidateRecipients(recipientsRaw);
+    const transport = this.getTransport();
     const results: RecipientSendResult[] = invalid.map((email) => ({
       email,
       status: 'failed',
       error: 'Invalid email address',
     }));
 
-    if (!this.transport) {
+    if (!transport) {
       for (const email of valid) {
         results.push({ email, status: 'failed', error: 'SMTP not configured' });
       }
