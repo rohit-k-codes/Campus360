@@ -4,6 +4,7 @@
 **Problem:** Students lack clarity on which skills they are missing for target placement roles, prepare without structured sequencing, and receive fragmented placement communication. Meanwhile, placement cells lack cohort-level visibility into readiness gaps.  
 **Solution:** Campus360 is a **stateless, zero-database** placement intelligence platform combining a deterministic skill/roadmap/quiz engine, Gemini AI coaching with graceful fallbacks, SMTP + `.ics` calendar communications, and an anonymized Placement Officer analytics dashboard.
 
+Live Demo : https://campussolution-ten.vercel.app/
 ---
 
 ## Architecture ("Stateless by Design")
