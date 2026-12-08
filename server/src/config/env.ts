@@ -14,14 +14,15 @@ const EnvSchema = z.object({
   SESSION_TTL_MINUTES: z.coerce.number().int().min(15).max(60).default(30),
   OFFICER_EMAILS: z.string().default(''),
   ALLOWED_EMAIL_DOMAINS: z.string().default(''),
-  DEMO_MODE: z
+  DEMO_LOGIN_ENABLED: z
     .string()
     .trim()
     .toLowerCase()
     .pipe(z.enum(['true', 'false']))
-    .default('false'),
+    .optional(),
   GEMINI_API_KEY: z.string().default(''),
   GEMINI_MODEL: z.string().default('gemini-2.5-flash'),
+  GEMINI_FALLBACK_MODELS: z.string().default(''),
   GEMINI_DAILY_CAP: z.coerce.number().int().min(1).max(100_000).default(500),
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().min(1).max(65535).default(587),
@@ -45,9 +46,10 @@ export interface AppConfig {
   sessionTtlMinutes: number;
   officerEmails: Set<string>;
   allowedEmailDomains: Set<string>;
-  demoMode: boolean;
+  demoLoginEnabled: boolean;
   geminiApiKey: string;
   geminiModel: string;
+  geminiFallbackModels: readonly string[];
   geminiDailyCap: number;
   smtp: {
     host: string;
@@ -75,6 +77,8 @@ function loadRootEnvFile(): void {
     path.resolve(currentDir, '../../../.env'),
     path.resolve(currentDir, '../../../../../.env'),
   ];
+  // Candidate paths are fixed relative to this module; no request input reaches filesystem access.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   const envPath = candidates.find((p) => fs.existsSync(p));
   if (envPath && typeof process.loadEnvFile === 'function') {
     process.loadEnvFile(envPath);
@@ -98,7 +102,6 @@ export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
   }
 
   const data = parsed.data;
-  const isProd = data.NODE_ENV === 'production';
   const smtpPass = normalizeSmtpPass(data.SMTP_PASS);
   const smtpSecureExplicit = data.SMTP_SECURE.trim().toLowerCase();
   const smtpSecure =
@@ -117,9 +120,23 @@ export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
     sessionTtlMinutes: data.SESSION_TTL_MINUTES,
     officerEmails: parseCsvSet(data.OFFICER_EMAILS),
     allowedEmailDomains: parseCsvSet(data.ALLOWED_EMAIL_DOMAINS),
-    demoMode: !isProd && data.DEMO_MODE.toLowerCase() === 'true',
+    demoLoginEnabled:
+      data.DEMO_LOGIN_ENABLED === undefined
+        ? data.NODE_ENV === 'development'
+        : data.DEMO_LOGIN_ENABLED === 'true',
     geminiApiKey: data.GEMINI_API_KEY.trim(),
-    geminiModel: data.GEMINI_MODEL.trim() || 'gemini-2.5-flash',
+    geminiModel:
+      data.GEMINI_MODEL.trim()
+        .replace(/^models\/\s*/i, '')
+        .trim() || 'gemini-2.5-flash',
+    geminiFallbackModels: data.GEMINI_FALLBACK_MODELS.split(',')
+      .map((model) =>
+        model
+          .trim()
+          .replace(/^models\/\s*/i, '')
+          .trim(),
+      )
+      .filter(Boolean),
     geminiDailyCap: data.GEMINI_DAILY_CAP,
     smtp: {
       host: data.SMTP_HOST.trim(),

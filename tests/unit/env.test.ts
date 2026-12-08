@@ -21,6 +21,30 @@ describe('environment configuration', () => {
     expect(configFor({ SMTP_PASS: ` " secret pass " ` }).smtp.pass).toBe('secretpass');
   });
 
+  it('normalizes the primary Gemini model and comma-separated fallback models', () => {
+    const config = configFor({
+      GEMINI_MODEL: ' models/primary-model ',
+      GEMINI_FALLBACK_MODELS: ' models/secondary-model, , third-model ',
+    });
+
+    expect(config.geminiModel).toBe('primary-model');
+    expect(config.geminiFallbackModels).toEqual(['secondary-model', 'third-model']);
+  });
+
+  it('enables demo login by default only in development', () => {
+    const secrets = {
+      JWT_SECRET: 'unit-test-jwt-secret-at-least-32-characters',
+      OTP_SECRET: 'unit-test-otp-secret-at-least-32-characters',
+    };
+
+    expect(loadConfig({ NODE_ENV: 'development', ...secrets }).demoLoginEnabled).toBe(true);
+    expect(loadConfig({ NODE_ENV: 'production', ...secrets }).demoLoginEnabled).toBe(false);
+    expect(
+      loadConfig({ NODE_ENV: 'production', DEMO_LOGIN_ENABLED: 'true', ...secrets })
+        .demoLoginEnabled,
+    ).toBe(true);
+  });
+
   it('reports invalid environment variable names without their values', () => {
     expect(() => configFor({ SMTP_SECURE: 'invalid-secret-value' })).toThrow(
       'Invalid or missing environment variables: SMTP_SECURE',

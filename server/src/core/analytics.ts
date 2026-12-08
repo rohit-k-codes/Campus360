@@ -33,9 +33,9 @@ function splitCsvLine(line: string): string[] {
   let inQuotes = false;
 
   for (let i = 0; i < line.length; i += 1) {
-    const ch = line[i]!;
+    const ch = line.charAt(i);
     if (ch === '"') {
-      if (inQuotes && line[i + 1] === '"') {
+      if (inQuotes && line.charAt(i + 1) === '"') {
         current += '"';
         i += 1;
       } else {
@@ -112,9 +112,9 @@ export function parseCohortCsv(
       continue;
     }
 
-    const rawRole = sanitizeCsvCell(rawCells[roleColIdx] ?? '').toLowerCase();
-    const rawSkillsCell = sanitizeCsvCell(rawCells[skillsColIdx] ?? '');
-    const rawWeek = weekColIdx >= 0 ? sanitizeCsvCell(rawCells[weekColIdx] ?? '') : '1';
+    const rawRole = sanitizeCsvCell(rawCells.at(roleColIdx) ?? '').toLowerCase();
+    const rawSkillsCell = sanitizeCsvCell(rawCells.at(skillsColIdx) ?? '');
+    const rawWeek = weekColIdx >= 0 ? sanitizeCsvCell(rawCells.at(weekColIdx) ?? '') : '1';
 
     if (!rolesMap.has(rawRole)) {
       skippedRows += 1;

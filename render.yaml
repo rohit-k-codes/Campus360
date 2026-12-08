@@ -19,6 +19,8 @@ services:
         generateValue: true
       - key: SESSION_TTL_MINUTES
         value: 30
+      - key: DEMO_LOGIN_ENABLED
+        value: true
       - key: OFFICER_EMAILS
         sync: false
       - key: ALLOWED_EMAIL_DOMAINS

@@ -12,6 +12,7 @@ import { normalizeSkills } from '../core/normalizer.js';
 import { computeRoleReadiness } from '../core/scoring.js';
 import { requireRole, type AuthenticatedRequest } from '../middleware/auth.js';
 import { createEmailUserLimiter, createOfficerEmailLimiter } from '../middleware/rateLimit.js';
+import { createDemoEmailPreviewMiddleware } from '../middleware/demoEmailPreview.js';
 import { validateBody } from '../middleware/validate.js';
 import type { EmailService } from '../services/email/emailService.js';
 
@@ -23,12 +24,14 @@ export function createEmailRouter(deps: {
   const { config, catalog, emailService } = deps;
   const router = Router();
   const isTest = config.nodeEnv === 'test';
-  const userLimiter = createEmailUserLimiter(isTest);
-  const officerLimiter = createOfficerEmailLimiter(isTest);
+  router.use(
+    createEmailUserLimiter(isTest),
+    createOfficerEmailLimiter(isTest),
+    createDemoEmailPreviewMiddleware(catalog),
+  );
 
   router.post(
     '/weekly-report',
-    userLimiter,
     validateBody(WeeklyReportEmailBodySchema),
     async (req: AuthenticatedRequest, res, next) => {
       try {
@@ -74,7 +77,6 @@ export function createEmailRouter(deps: {
 
   router.post(
     '/prep-reminder',
-    userLimiter,
     validateBody(PrepReminderEmailBodySchema),
     async (req: AuthenticatedRequest, res, next) => {
       try {
@@ -114,7 +116,6 @@ export function createEmailRouter(deps: {
 
   router.post(
     '/achievement',
-    userLimiter,
     validateBody(AchievementEmailBodySchema),
     async (req: AuthenticatedRequest, res, next) => {
       try {
@@ -148,7 +149,6 @@ export function createEmailRouter(deps: {
   router.post(
     '/announcement',
     requireRole('officer'),
-    officerLimiter,
     validateBody(PlacementAnnouncementBodySchema),
     async (req, res, next) => {
       try {
@@ -181,7 +181,6 @@ export function createEmailRouter(deps: {
   router.post(
     '/interview-notification',
     requireRole('officer'),
-    officerLimiter,
     validateBody(InterviewNotificationBodySchema),
     async (req, res, next) => {
       try {

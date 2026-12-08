@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SignJWT } from 'jose';
 import {
   AuthError,
   AuthService,
+  DEMO_SESSION_TTL_SECONDS,
   MAX_VERIFY_ATTEMPTS_PER_CHALLENGE,
 } from '../../server/src/services/auth/authService.js';
 
@@ -46,6 +47,40 @@ describe('Stateless OTP & JWT AuthService', () => {
       challenge,
     });
     expect(session.user.role).toBe('officer');
+  });
+
+  it('creates a short-lived student demo session and expires it after 20 minutes', async () => {
+    const auth = new AuthService(TEST_OPTIONS);
+    const session = await auth.createDemoSession();
+
+    expect(session.expiresInSeconds).toBe(DEMO_SESSION_TTL_SECONDS);
+    expect(session.user).toMatchObject({
+      role: 'student',
+      demo: true,
+    });
+    expect(session.user.email).toMatch(/^demo-[0-9a-f]{8}@demo\.invalid$/);
+    expect(await auth.verifySessionToken(session.token)).toMatchObject({
+      email: session.user.email,
+      role: 'student',
+      demo: true,
+    });
+
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + DEMO_SESSION_TTL_SECONDS * 1000 + 1000);
+      await expect(auth.verifySessionToken(session.token)).rejects.toThrow(AuthError);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never promotes a non-deliverable demo identity through the officer allowlist', () => {
+    const auth = new AuthService({
+      ...TEST_OPTIONS,
+      officerEmails: new Set(['demo-abcd1234@demo.invalid']),
+    });
+
+    expect(auth.resolveRole('demo-abcd1234@demo.invalid')).toBe('student');
   });
 
   it('enforces allowed email domains when configured', () => {

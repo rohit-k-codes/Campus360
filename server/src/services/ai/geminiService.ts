@@ -1,4 +1,5 @@
 import { GoogleGenAI, HarmBlockThreshold, HarmCategory, Type } from '@google/genai';
+import { createHash } from 'node:crypto';
 import type { Schema } from '@google/genai';
 import type { ZodType } from 'zod';
 import {
@@ -17,7 +18,7 @@ import type { SkillMeta } from '../../core/catalog.js';
 import { logger } from '../../utils/logger.js';
 
 const AI_TIMEOUT_MS = 30_000;
-const RATE_LIMIT_RETRY_DELAY_MS = 250;
+const RATE_LIMIT_RETRY_DELAY_MS = 600;
 const MAX_OUTPUT_TOKENS = 1024;
 const MAX_CHAT_RESPONSE_CHARS = 2000;
 const DELIMITER_OPEN = '<UNTRUSTED_USER_DATA>';
@@ -151,7 +152,6 @@ const ANSWER_EVALUATION_RESPONSE_SCHEMA: Schema = {
 
 export interface AiResult<T> {
   source: 'gemini' | 'fallback';
-  notice?: string;
   data: T;
 }
 
@@ -174,6 +174,7 @@ export interface GeminiClientLike {
 export interface GeminiServiceOptions {
   apiKey: string;
   model: string;
+  fallbackModels?: readonly string[];
   dailyCap: number;
   client?: GeminiClientLike;
 }
@@ -288,6 +289,8 @@ function redactFailureMessage(message: string, sensitiveValues: readonly string[
   for (const value of sensitiveValues) {
     if (value.length > 2) {
       const escapedValue = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      // The value is escaped before it is compiled into a redaction-only regular expression.
+      // eslint-disable-next-line security/detect-non-literal-regexp
       safeMessage = safeMessage.replace(new RegExp(escapedValue, 'gi'), '[REDACTED]');
     }
     for (const word of value.match(/[a-z0-9]{3,}/gi) ?? []) {
@@ -326,15 +329,27 @@ function stripJsonFence(text: string): string {
 }
 
 export class GeminiService {
-  private readonly model: string;
+  private readonly models: readonly string[];
   private readonly dailyCap: number;
   private readonly client: GeminiClientLike | null;
   private readonly apiKeyForRedaction: string;
   private currentUtcDay: string;
   private dailyCallCount = 0;
+  private readonly inFlightRequests = new Map<string, Promise<string>>();
 
   constructor(options: GeminiServiceOptions) {
-    this.model = options.model.trim().replace(/^models\/\s*/i, '');
+    this.models = Array.from(
+      new Set(
+        [options.model, ...(options.fallbackModels ?? [])]
+          .map((model) =>
+            model
+              .trim()
+              .replace(/^models\/\s*/i, '')
+              .trim(),
+          )
+          .filter(Boolean),
+      ),
+    );
     this.dailyCap = options.dailyCap;
     this.apiKeyForRedaction = options.apiKey;
     this.currentUtcDay = new Date().toISOString().slice(0, 10);
@@ -361,21 +376,12 @@ export class GeminiService {
     return true;
   }
 
-  private logFailure(feature: AiFeature, failure: GeminiFailure): void {
-    logger.warn(
-      {
-        feature,
-        step: failure.step,
-        status: failure.status,
-        errorCode: failure.errorCode,
-        errorMessage: failure.errorMessage,
-      },
-      'Gemini request failed',
-    );
+  private logFailure(model: string, failure: GeminiFailure): void {
+    logger.warn({ model, status: failure.status }, 'Gemini request failed');
   }
 
   private async requestText(
-    feature: AiFeature,
+    model: string,
     prompt: string,
     systemInstruction: string,
     responseSchema: Schema | undefined,
@@ -393,6 +399,69 @@ export class GeminiService {
       };
     }
 
+    const requestKey = createHash('sha256')
+      .update(JSON.stringify([model, prompt, systemInstruction, responseSchema]))
+      .digest('hex');
+    const pending = this.inFlightRequests.get(requestKey);
+    if (pending) {
+      try {
+        return { text: await pending };
+      } catch (error) {
+        const timedOut = error instanceof Error && error.name === 'TimeoutError';
+        return {
+          failure: timedOut
+            ? {
+                step: 'timeout',
+                status: null,
+                errorCode: 'TIMEOUT',
+                errorMessage: `Gemini request timed out after ${AI_TIMEOUT_MS} ms`,
+              }
+            : makeFailure(error, 'API call', [this.apiKeyForRedaction, prompt, ...userText]),
+        };
+      }
+    }
+
+    const request = this.requestTextWithRetry(
+      model,
+      prompt,
+      systemInstruction,
+      responseSchema,
+      userText,
+      rateLimitRetry,
+    );
+    this.inFlightRequests.set(requestKey, request);
+    try {
+      return { text: await request };
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === 'TimeoutError';
+      return {
+        failure: timedOut
+          ? {
+              step: 'timeout',
+              status: null,
+              errorCode: 'TIMEOUT',
+              errorMessage: `Gemini request timed out after ${AI_TIMEOUT_MS} ms`,
+            }
+          : makeFailure(error, 'API call', [this.apiKeyForRedaction, prompt, ...userText]),
+      };
+    } finally {
+      if (this.inFlightRequests.get(requestKey) === request) {
+        this.inFlightRequests.delete(requestKey);
+      }
+    }
+  }
+
+  private async requestTextWithRetry(
+    model: string,
+    prompt: string,
+    systemInstruction: string,
+    responseSchema: Schema | undefined,
+    userText: readonly string[],
+    rateLimitRetry: RateLimitRetryState,
+  ): Promise<string> {
+    if (!this.client) {
+      throw new Error('Gemini client is unavailable');
+    }
     while (true) {
       const controller = new AbortController();
       let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -402,6 +471,7 @@ export class GeminiService {
           reject(
             Object.assign(new Error(`Gemini request timed out after ${AI_TIMEOUT_MS} ms`), {
               code: 'TIMEOUT',
+              name: 'TimeoutError',
             }),
           );
         }, AI_TIMEOUT_MS);
@@ -410,21 +480,21 @@ export class GeminiService {
       try {
         const request = responseSchema
           ? this.client.generateJson({
-              model: this.model,
+              model,
               systemInstruction,
               prompt,
               signal: controller.signal,
               responseSchema,
             })
           : this.client.generateText({
-              model: this.model,
+              model,
               systemInstruction,
               prompt,
               signal: controller.signal,
             });
         const text = await Promise.race([request, timeout]);
         clearTimeout(timeoutId);
-        return { text };
+        return text;
       } catch (error) {
         clearTimeout(timeoutId);
         const timedOut = controller.signal.aborted;
@@ -436,50 +506,34 @@ export class GeminiService {
               errorMessage: `Gemini request timed out after ${AI_TIMEOUT_MS} ms`,
             }
           : makeFailure(error, 'API call', [this.apiKeyForRedaction, prompt, ...userText]);
-        this.logFailure(feature, failure);
+        this.logFailure(model, failure);
 
         if (
-          (failure.status === 429 || failure.errorCode === 'RESOURCE_EXHAUSTED') &&
+          (failure.status === 429 ||
+            failure.status === 503 ||
+            failure.errorCode === 'RESOURCE_EXHAUSTED' ||
+            failure.errorCode === 'TIMEOUT') &&
           !rateLimitRetry.used
         ) {
           rateLimitRetry.used = true;
-          await new Promise((resolve) => setTimeout(resolve, RATE_LIMIT_RETRY_DELAY_MS));
+          const delay = RATE_LIMIT_RETRY_DELAY_MS + Math.round(Math.random() * 200 - 100);
+          await new Promise((resolve) => setTimeout(resolve, delay));
           continue;
         }
-        return { failure };
+        throw error;
       }
     }
   }
 
-  private fallbackNotice(feature: AiFeature, failure: GeminiFailure): string {
-    const guidanceName: Record<AiFeature, string> = {
-      'resume-feedback': 'resume feedback',
-      'roadmap-explanation': 'roadmap explanation',
-      'mock-interview': 'mock interview',
-      'answer-evaluation': 'answer evaluation',
-      'career-chatbot': 'career chat',
-      'health-check': 'AI health check',
-    };
-    if (failure.status === 429 || failure.errorCode === 'RESOURCE_EXHAUSTED') {
-      return `AI is rate limited; try again shortly. Showing deterministic ${guidanceName[feature]} guidance instead.`;
-    }
-    return `AI ${guidanceName[feature]} failed during ${failure.step.toLowerCase()}. Showing deterministic guidance instead.`;
-  }
-
-  private fallbackResult<T>(
-    feature: AiFeature,
-    fallbackFactory: () => T,
-    failure?: GeminiFailure,
-  ): AiResult<T> {
+  private fallbackResult<T>(fallbackFactory: () => T): AiResult<T> {
     return {
       source: 'fallback',
-      ...(failure ? { notice: this.fallbackNotice(feature, failure) } : {}),
       data: fallbackFactory(),
     };
   }
 
   private async invokeJsonWithFallback<T>(
-    feature: Exclude<AiFeature, 'career-chatbot' | 'health-check'>,
+    _feature: Exclude<AiFeature, 'career-chatbot' | 'health-check'>,
     prompt: string,
     schema: ZodType<T>,
     responseSchema: Schema,
@@ -488,7 +542,7 @@ export class GeminiService {
     userText: readonly string[] = [],
   ): Promise<AiResult<T>> {
     if (!this.client || !this.checkAndIncrementDailyCap()) {
-      return this.fallbackResult(feature, fallbackFactory);
+      return this.fallbackResult(fallbackFactory);
     }
 
     const systemInstruction = [
@@ -498,50 +552,52 @@ export class GeminiService {
     ]
       .filter(Boolean)
       .join(' ');
-    const rateLimitRetry = { used: false };
     let lastFailure: GeminiFailure | undefined;
 
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      const response = await this.requestText(
-        feature,
-        prompt,
-        systemInstruction,
-        responseSchema,
-        userText,
-        rateLimitRetry,
-      );
-      if ('failure' in response) {
-        return this.fallbackResult(feature, fallbackFactory, response.failure);
-      }
+    for (const model of this.models) {
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const response = await this.requestText(
+          model,
+          prompt,
+          systemInstruction,
+          responseSchema,
+          userText,
+          { used: false },
+        );
+        if ('failure' in response) {
+          lastFailure = response.failure;
+          break;
+        }
 
-      let parsedJson: unknown;
-      try {
-        parsedJson = JSON.parse(stripJsonFence(response.text));
-      } catch {
+        let parsedJson: unknown;
+        try {
+          parsedJson = JSON.parse(stripJsonFence(response.text));
+        } catch {
+          lastFailure = {
+            step: 'JSON parse',
+            status: null,
+            errorCode: 'INVALID_JSON',
+            errorMessage: 'Gemini returned invalid JSON',
+          };
+          this.logFailure(model, lastFailure);
+          continue;
+        }
+
+        const validated = schema.safeParse(parsedJson);
+        if (validated.success) {
+          return { source: 'gemini', data: validated.data };
+        }
         lastFailure = {
-          step: 'JSON parse',
+          step: 'zod validation',
           status: null,
-          errorCode: 'INVALID_JSON',
-          errorMessage: 'Gemini returned invalid JSON',
+          errorCode: 'SCHEMA_VALIDATION_FAILED',
+          errorMessage: 'Gemini JSON did not match the response schema',
         };
-        this.logFailure(feature, lastFailure);
-        continue;
+        this.logFailure(model, lastFailure);
       }
-
-      const validated = schema.safeParse(parsedJson);
-      if (validated.success) {
-        return { source: 'gemini', data: validated.data };
-      }
-      lastFailure = {
-        step: 'zod validation',
-        status: null,
-        errorCode: 'SCHEMA_VALIDATION_FAILED',
-        errorMessage: 'Gemini JSON did not match the response schema',
-      };
-      this.logFailure(feature, lastFailure);
     }
 
-    return this.fallbackResult(feature, fallbackFactory, lastFailure);
+    return this.fallbackResult(fallbackFactory);
   }
 
   private async invokeTextWithFallback(
@@ -550,9 +606,8 @@ export class GeminiService {
     userText: readonly string[],
     extraSystemRule = '',
   ): Promise<AiResult<ChatReply>> {
-    const feature: AiFeature = 'career-chatbot';
     if (!this.client || !this.checkAndIncrementDailyCap()) {
-      return this.fallbackResult(feature, fallbackFactory);
+      return this.fallbackResult(fallbackFactory);
     }
 
     const systemInstruction = [
@@ -562,33 +617,26 @@ export class GeminiService {
     ]
       .filter(Boolean)
       .join(' ');
-    const response = await this.requestText(
-      feature,
-      prompt,
-      systemInstruction,
-      undefined,
-      userText,
-      { used: false },
-    );
-    if ('failure' in response) {
-      return this.fallbackResult(feature, fallbackFactory, response.failure);
-    }
+    for (const model of this.models) {
+      const response = await this.requestText(
+        model,
+        prompt,
+        systemInstruction,
+        undefined,
+        userText,
+        { used: false },
+      );
+      if ('failure' in response) continue;
 
-    const reply = response.text.trim().slice(0, MAX_CHAT_RESPONSE_CHARS);
-    if (!reply) {
-      const failure: GeminiFailure = {
-        step: 'text response',
-        status: null,
-        errorCode: 'EMPTY_RESPONSE',
-        errorMessage: 'Gemini returned an empty text response',
-      };
-      this.logFailure(feature, failure);
-      return this.fallbackResult(feature, fallbackFactory, failure);
+      const reply = response.text.trim().slice(0, MAX_CHAT_RESPONSE_CHARS);
+      if (reply) {
+        return {
+          source: 'gemini',
+          data: { reply, suggestedFollowUps: [], inScope: true },
+        };
+      }
     }
-    return {
-      source: 'gemini',
-      data: { reply, suggestedFollowUps: [], inScope: true },
-    };
+    return this.fallbackResult(fallbackFactory);
   }
 
   async checkHealth(): Promise<{ ok: boolean; status: number | null; errorCode: string | null }> {
@@ -596,47 +644,59 @@ export class GeminiService {
       return { ok: false, status: null, errorCode: 'NOT_CONFIGURED' };
     }
 
-    const response = await this.requestText(
-      'health-check',
-      'Reply with OK.',
-      'Reply with OK.',
-      undefined,
-      [],
-      { used: false },
-    );
-    if ('failure' in response) {
-      return {
-        ok: false,
-        status: response.failure.status,
-        errorCode: response.failure.errorCode,
-      };
+    let lastFailure: GeminiFailure | undefined;
+    for (const model of this.models) {
+      const response = await this.requestText(
+        model,
+        'Reply with OK.',
+        'Reply with OK.',
+        undefined,
+        [],
+        { used: false },
+      );
+      if ('failure' in response) {
+        lastFailure = response.failure;
+        continue;
+      }
+      if (response.text.trim()) return { ok: true, status: 200, errorCode: null };
     }
-    if (!response.text.trim()) {
-      const failure: GeminiFailure = {
-        step: 'text response',
-        status: null,
-        errorCode: 'EMPTY_RESPONSE',
-        errorMessage: 'Gemini returned an empty text response',
-      };
-      this.logFailure('health-check', failure);
-      return { ok: false, status: null, errorCode: failure.errorCode };
-    }
-    return { ok: true, status: 200, errorCode: null };
+    return {
+      ok: false,
+      status: lastFailure?.status ?? null,
+      errorCode: lastFailure?.errorCode ?? 'EMPTY_RESPONSE',
+    };
   }
   async getResumeFeedback(params: {
     resumeText: string;
     extractedSkills: readonly string[];
     targetRole: RoleDefinition;
+    currentSkills?: readonly string[];
+    readinessScore?: number;
+    missingSkills?: readonly string[];
+    hoursPerWeek?: number;
+    targetDate?: string;
   }): Promise<AiResult<ResumeFeedback>> {
-    const { resumeText, extractedSkills, targetRole } = params;
-    const missingSkills = targetRole.skills
-      .map((s) => s.skill)
-      .filter((s) => !extractedSkills.includes(s));
+    const {
+      resumeText,
+      extractedSkills,
+      targetRole,
+      currentSkills = extractedSkills,
+      readinessScore,
+      missingSkills: suppliedMissingSkills,
+      hoursPerWeek,
+      targetDate,
+    } = params;
+    const missingSkills = suppliedMissingSkills?.length
+      ? [...suppliedMissingSkills]
+      : targetRole.skills
+          .map((skill) => skill.skill)
+          .filter((skill) => !currentSkills.includes(skill));
 
     const prompt = [
       `Target role: ${targetRole.title} (${targetRole.description}).`,
       `Extracted skills: ${extractedSkills.join(', ') || 'none'}.`,
       `Missing role skills: ${missingSkills.join(', ') || 'none'}.`,
+      `Readiness: ${readinessScore ?? 'unknown'}%; study time: ${hoursPerWeek ?? 'unknown'} hours/week; target date: ${targetDate ?? 'not set'}.`,
       'Return JSON with keys: summary (string), strengths (string[]), missingTechnicalKeywords (string[]), resumeImprovements (string[]), projectIdeas ({title, description, skillsPracticed[]}[]).',
       'Resume text:',
       wrapUntrusted(resumeText, 6000),
@@ -648,15 +708,16 @@ export class GeminiService {
       ResumeFeedbackSchema,
       RESUME_FEEDBACK_RESPONSE_SCHEMA,
       () => ({
-        summary: `Deterministic review for ${targetRole.title}: ${extractedSkills.length} relevant skill(s) detected, ${missingSkills.length} gap(s) remaining across ${resumeText.trim().split(/\s+/).length} resume word(s).`,
+        summary: `For ${targetRole.title}, ${readinessScore ?? 'unknown'}% readiness and ${missingSkills.length} missing role skill(s) indicate the next resume focus: ${missingSkills.slice(0, 3).join(', ') || 'add measurable impact to existing work'}. Your target date is ${targetDate ?? 'not set'}; at ${hoursPerWeek ?? 'unknown'} study hours per week, prioritize evidence you can build before then.`,
         strengths:
           extractedSkills.length > 0
             ? extractedSkills.slice(0, 4).map((s) => `Demonstrated experience with ${s}`)
             : ['Resume submitted for baseline evaluation'],
         missingTechnicalKeywords: missingSkills.slice(0, 6),
         resumeImprovements: [
+          `Add truthful examples using ${missingSkills.slice(0, 3).join(', ') || 'the role requirements'} where you have hands-on experience.`,
+          `Prioritize one resume improvement each week within your ${hoursPerWeek ?? 'available'} study hours.`,
           'Quantify project impact with metrics (latency, accuracy, users served).',
-          'Highlight technical stack and testing practices for each project.',
           ...(missingSkills.length > 0
             ? [`Add coursework or mini-projects covering ${missingSkills.slice(0, 3).join(', ')}.`]
             : []),
@@ -664,13 +725,13 @@ export class GeminiService {
         projectIdeas: [
           {
             title: `${targetRole.title} Capstone Project`,
-            description: `Build and deploy an end-to-end project demonstrating ${missingSkills.slice(0, 3).join(', ') || targetRole.skills[0]!.skill}.`,
+            description: `Build a small, testable project that demonstrates ${missingSkills.slice(0, 3).join(', ') || targetRole.skills[0]!.skill}; document the trade-offs and outcome for your ${targetDate ?? 'placement'} timeline.`,
             skillsPracticed: missingSkills.slice(0, 3),
           },
         ],
       }),
       '',
-      [resumeText, targetRole.title, ...extractedSkills],
+      [resumeText, targetRole.title, ...extractedSkills, ...currentSkills],
     );
   }
 
@@ -710,9 +771,9 @@ export class GeminiService {
       RoadmapExplanationSchema,
       ROADMAP_EXPLANATION_RESPONSE_SCHEMA,
       () => ({
-        overview: `Your ${targetRole.title} roadmap sequences ${orderedSkills.length} skill(s) from foundational prerequisites to high-weight interview topics, starting with ${orderedSkills[0] ?? 'core foundations'}.`,
+        overview: `At ${readinessScore ?? 'unknown'}% readiness, your ${targetRole.title} plan targets ${orderedSkills.length} prerequisite-ordered skill(s). With ${hoursPerWeek ?? 'unknown'} study hours/week and a ${targetDate ?? 'flexible'} target date, start with ${orderedSkills[0] ?? 'core foundations'}; ${missingSkills?.length ?? orderedSkills.length} gap(s) remain.`,
         orderingRationale:
-          'Prerequisites are scheduled first using topological sorting so each topic builds directly on prior concepts, while highest-weight role requirements are prioritized.',
+          'Each skill follows its prerequisite edges in the catalog before dependent topics; among ready skills, role weight determines priority. Completed/current skills are treated as foundations rather than repeated work.',
         skillImpactNotes: orderedSkills.slice(0, 8).map((skill) => {
           const prereqs = skillMetaMap.get(skill)?.prerequisites ?? [];
           return {
@@ -761,37 +822,67 @@ export class GeminiService {
       MockInterviewQuestionsSchema,
       MOCK_INTERVIEW_RESPONSE_SCHEMA,
       () => {
-        const topSkill = currentSkills[0] ?? targetRole.skills[0]?.skill ?? 'problem solving';
-        const secondSkill = targetRole.skills[1]?.skill ?? 'system design';
+        const technicalSkills = (
+          missingSkills?.length
+            ? missingSkills
+            : targetRole.skills
+                .map((skill) => skill.skill)
+                .filter((skill) => !currentSkills.includes(skill))
+        ).slice(0, 4);
+        const topSkill =
+          technicalSkills[0] ??
+          currentSkills[0] ??
+          targetRole.skills[0]?.skill ??
+          'problem solving';
+        const interviewBank = [
+          ...technicalSkills.map((skill, index) => ({
+            id: `role-tech-${index + 1}`,
+            category: 'technical' as const,
+            difficulty: (readinessScore !== undefined && readinessScore < 40
+              ? 'easy'
+              : 'medium') as 'easy' | 'medium',
+            question: `For a ${targetRole.title} placement role, explain how you would use ${skill} to solve a realistic problem. What trade-offs and tests would you consider?`,
+            focusSkill: skill,
+            interviewerHint: `Connect ${skill} to a project, describe your reasoning, and state how you would verify the result.`,
+          })),
+          {
+            id: 'role-hr-1',
+            category: 'hr' as const,
+            difficulty: 'easy' as const,
+            question: `Why are you targeting ${targetRole.title}, and how will you close your remaining ${missingSkills?.length ?? technicalSkills.length} skill gaps before ${targetDate ?? 'placement season'}?`,
+            focusSkill: 'communication',
+            interviewerHint: `Connect your ${readinessScore ?? 'current'}% readiness to a specific weekly plan of ${hoursPerWeek ?? 'available'} hours.`,
+          },
+          {
+            id: 'role-hr-2',
+            category: 'hr' as const,
+            difficulty: 'medium' as const,
+            question:
+              'Describe a time you received feedback on your work and changed your approach.',
+            focusSkill: 'adaptability',
+            interviewerHint: 'Use a concise situation, action, and outcome structure.',
+          },
+        ];
+        const questions = interviewBank.filter(
+          (question) =>
+            focusType === 'mixed' ||
+            question.category === (focusType === 'hr' ? 'hr' : 'technical'),
+        );
         return {
           roleTitle: targetRole.title,
-          questions: [
-            {
-              id: 'mock-1',
-              category: 'technical',
-              difficulty: 'medium',
-              question: `Walk through a project where you applied ${topSkill}. What trade-offs did you make?`,
-              focusSkill: topSkill,
-              interviewerHint:
-                'Focus on architecture choices, edge cases, and measurable outcomes.',
-            },
-            {
-              id: 'mock-2',
-              category: 'technical',
-              difficulty: 'medium',
-              question: `How would you debug a performance or reliability issue involving ${secondSkill}?`,
-              focusSkill: secondSkill,
-              interviewerHint: 'Explain systematic root-cause analysis and verification.',
-            },
-            {
-              id: 'mock-3',
-              category: 'hr',
-              difficulty: 'easy',
-              question: `Why are you interested in the ${targetRole.title} track, and how are you closing your skill gaps?`,
-              focusSkill: 'communication',
-              interviewerHint: 'Connect your preparation roadmap to real campus/team experiences.',
-            },
-          ],
+          questions:
+            questions.length > 0
+              ? questions
+              : [
+                  {
+                    id: 'role-general-1',
+                    category: 'technical',
+                    difficulty: 'medium',
+                    question: `Walk through how you would approach a project task for a ${targetRole.title} role.`,
+                    focusSkill: topSkill,
+                    interviewerHint: 'Explain your choices and how you would verify the result.',
+                  },
+                ],
         };
       },
       '',
@@ -803,10 +894,25 @@ export class GeminiService {
     targetRole: RoleDefinition;
     question: string;
     answer: string;
+    currentSkills?: readonly string[];
+    readinessScore?: number;
+    missingSkills?: readonly string[];
+    hoursPerWeek?: number;
+    targetDate?: string;
   }): Promise<AiResult<AnswerEvaluation>> {
-    const { targetRole, question, answer } = params;
+    const {
+      targetRole,
+      question,
+      answer,
+      currentSkills = [],
+      readinessScore,
+      missingSkills = [],
+      hoursPerWeek,
+      targetDate,
+    } = params;
     const prompt = [
       `Target role: ${targetRole.title}.`,
+      `Candidate context: ${currentSkills.join(', ') || 'no current skills provided'}; readiness ${readinessScore ?? 'unknown'}%; missing ${missingSkills.join(', ') || 'none'}; ${hoursPerWeek ?? 'unknown'} study hours/week; target ${targetDate ?? 'not set'}.`,
       `Interview question:`,
       wrapUntrusted(question, 1000),
       `Candidate answer:`,
@@ -822,19 +928,42 @@ export class GeminiService {
       ANSWER_EVALUATION_RESPONSE_SCHEMA,
       () => {
         const wordCount = answer.trim().split(/\s+/).length;
-        const baseScore = wordCount >= 40 ? 7 : wordCount >= 15 ? 5 : 3;
+        const lowerAnswer = answer.toLowerCase();
+        const structureMarkers = ['situation', 'task', 'action', 'result', 'because', 'therefore'];
+        const structureCount = structureMarkers.filter((marker) =>
+          lowerAnswer.includes(marker),
+        ).length;
+        const relevantTerms = targetRole.skills
+          .map((skill) => skill.skill.toLowerCase())
+          .filter((skill) => question.toLowerCase().includes(skill));
+        const coveredTerms = relevantTerms.filter((skill) => lowerAnswer.includes(skill));
+        const lengthScore = wordCount >= 60 ? 8 : wordCount >= 30 ? 6 : wordCount >= 15 ? 4 : 2;
+        const clarityScore = Math.min(
+          10,
+          lengthScore + (structureCount >= 2 ? 2 : structureCount === 1 ? 1 : 0),
+        );
+        const correctnessScore = relevantTerms.length
+          ? Math.min(10, 4 + Math.round((coveredTerms.length / relevantTerms.length) * 5))
+          : Math.min(10, lengthScore + (structureCount > 0 ? 1 : 0));
+        const completenessScore = Math.min(10, lengthScore + Math.min(structureCount, 2));
+        const nextGap = missingSkills[0] ?? targetRole.skills[0]?.skill ?? 'a role skill';
         return {
-          correctnessScore: baseScore,
-          clarityScore: baseScore,
-          completenessScore: Math.max(2, baseScore - 1),
-          overallFeedback: `For “${question.slice(0, 100)}”: structure your answer with Context, Technical Approach, Trade-offs, and Outcome.`,
+          correctnessScore,
+          clarityScore,
+          completenessScore,
+          overallFeedback: `Your ${wordCount}-word answer was assessed for relevance to ${targetRole.title}, structure, and coverage of the question's technical focus. With ${readinessScore ?? 'unknown'}% readiness, use a concrete example tied to ${nextGap}; aim for a clear action and measured result before ${targetDate ?? 'your target date'}.`,
           strengths:
-            wordCount >= 15
+            structureCount >= 2 || wordCount >= 30
               ? ['Provided a structured response addressing the prompt.']
               : ['Attempted the question concisely.'],
           improvementSuggestions: [
-            'Include a concrete example or metric from a project.',
-            'Explicitly mention edge cases, complexity, or error handling.',
+            structureCount < 2
+              ? 'Organize the response as situation, action, and result so the reasoning is easy to follow.'
+              : 'Keep the structure and make each step explicit.',
+            relevantTerms.length > 0 && coveredTerms.length < relevantTerms.length
+              ? `Address the technical focus directly, especially ${relevantTerms.filter((skill) => !coveredTerms.includes(skill)).join(', ')}.`
+              : 'Include a concrete project metric and mention edge cases or trade-offs.',
+            `Practice a focused example within your ${hoursPerWeek ?? 'available'} weekly study hours.`,
           ],
           sampleStrongPoints: [
             'State the core concept clearly in the first sentence.',
@@ -843,7 +972,7 @@ export class GeminiService {
         };
       },
       '',
-      [targetRole.title, question, answer],
+      [targetRole.title, question, answer, ...currentSkills, ...missingSkills],
     );
   }
 
@@ -890,13 +1019,34 @@ export class GeminiService {
       'Only answer career, technical study, resume, and placement preparation questions.';
 
     const topic = message.trim().replace(/\s+/g, ' ').slice(0, 100);
+    const normalizedQuestion = message.toLowerCase();
+    const roleName = targetRole?.title ?? 'your target placement role';
+    const nextGap = missingSkills?.[0] ?? 'your next highest-priority skill gap';
+    const timePlan = `${hoursPerWeek ?? 'your available'} study hours per week until ${targetDate ?? 'your target date'}`;
+    const readinessContext = `${readinessScore ?? 'unknown'}% readiness; focus first on ${nextGap}`;
+    const reply = normalizedQuestion.match(/\b(sql|database|query|joins?|index(?:es|ing)?)\b/)
+      ? `For ${roleName}, your database question (“${topic}”) is a good prompt to use a small relational dataset to practice SELECT filters, joins, grouping, and indexes. Explain query plans and the read/write trade-off. Given ${readinessContext}, spend ${timePlan} on a mini query task and note its before/after performance.`
+      : normalizedQuestion.match(
+            /\b(dsa|algorithm|data structure|leetcode|complexity|array|graph)\b/,
+          )
+        ? `For ${roleName}, practice one ${nextGap} problem at a time: state a brute-force approach, improve it, then explain time/space complexity and test edge cases. With ${readinessContext}, use ${timePlan} for short timed attempts followed by review.`
+        : normalizedQuestion.match(/\b(resume|cv|bullet|keyword|ats)\b/)
+          ? `For your resume question (“${topic}”), tailor your resume to ${roleName}: use truthful evidence for ${missingSkills?.slice(0, 3).join(', ') || 'the role requirements'}, lead bullets with an action, and quantify outcomes. Your context is ${readinessContext}; reserve ${timePlan} for one targeted revision and a relevant project example.`
+          : normalizedQuestion.match(/\b(project|portfolio|capstone|build)\b/)
+            ? `Build a small, deployable ${roleName} portfolio project that demonstrates ${missingSkills?.slice(0, 3).join(', ') || nextGap}. Include tests, a short architecture note, and one measurable outcome. Plan the smallest useful milestone for ${timePlan}; current context: ${readinessContext}.`
+            : normalizedQuestion.match(/\b(interview|mock|behavior|star|tell me about)\b/)
+              ? `For a ${roleName} interview, prepare one technical example involving ${nextGap} and one behavioral story using situation, action, and result. Practice aloud and include trade-offs plus a measurable outcome. Your ${readinessContext}; use ${timePlan} for timed practice.`
+              : normalizedQuestion.match(/\b(placement|timeline|deadline|when|schedule|plan)\b/)
+                ? `For your ${roleName} placement timeline, order remaining gaps as prerequisites first, then higher-weight role skills. At ${readinessContext}, ${timePlan} can be split into weekly learning, practice, and review blocks; review the target date and adjust scope if the full gap list will not fit.`
+                : `For ${roleName}, turn “${topic}” into one practice task tied to ${nextGap}. Your context is ${readinessContext}; use ${timePlan} to build, test, and explain one concrete result.`;
     return this.invokeTextWithFallback(
       prompt,
       () => ({
-        reply: targetRole
-          ? `For your ${targetRole.title} preparation question, “${topic}”, choose one related skill to practice this week, then apply it in a small project and explain the result with a measurable outcome.`
-          : `For “${topic}”, choose one career skill to practice this week, apply it in a small project, and describe the result with a measurable outcome.`,
-        suggestedFollowUps: [`Can you suggest a practical next step for “${topic.slice(0, 60)}”?`],
+        reply,
+        suggestedFollowUps: [
+          `What is a first practical step for ${nextGap}?`,
+          `How can I fit this into ${hoursPerWeek ?? 'my available'} hours per week?`,
+        ],
         inScope: true,
       }),
       [targetRole?.title ?? '', ...currentSkills, message, ...history.map((turn) => turn.content)],

@@ -5,6 +5,7 @@ import type { UserRole } from '../../../../shared/src/index.js';
 const OTP_MIN = 100_000;
 const OTP_MAX = 1_000_000;
 export const OTP_EXPIRY_SECONDS = 600; // 10 minutes
+export const DEMO_SESSION_TTL_SECONDS = 20 * 60;
 export const MAX_VERIFY_ATTEMPTS_PER_CHALLENGE = 5;
 const JWT_ISSUER = 'campus360';
 const OTP_AUDIENCE = 'campus360-otp';
@@ -13,6 +14,7 @@ const SESSION_AUDIENCE = 'campus360-api';
 export interface AuthenticatedUser {
   email: string;
   role: UserRole;
+  demo: boolean;
   exp: number;
   jti: string;
 }
@@ -67,6 +69,9 @@ export class AuthService {
   }
 
   resolveRole(email: string): UserRole {
+    if (email.toLowerCase().endsWith('@demo.invalid')) {
+      return 'student';
+    }
     return this.officerEmails.has(email.toLowerCase()) ? 'officer' : 'student';
   }
 
@@ -214,6 +219,31 @@ export class AuthService {
     };
   }
 
+  async createDemoSession(): Promise<{
+    token: string;
+    expiresInSeconds: number;
+    user: { email: string; role: 'student'; demo: true };
+  }> {
+    const identity = crypto.randomBytes(4).toString('hex');
+    const subject = `demo-${identity}`;
+    const email = `${subject}@demo.invalid`;
+    const token = await new SignJWT({ demo: true, email, role: 'student' })
+      .setProtectedHeader({ alg: 'HS256' })
+      .setIssuer(JWT_ISSUER)
+      .setAudience(SESSION_AUDIENCE)
+      .setSubject(subject)
+      .setJti(crypto.randomUUID())
+      .setIssuedAt()
+      .setExpirationTime(`${DEMO_SESSION_TTL_SECONDS}s`)
+      .sign(this.jwtKey);
+
+    return {
+      token,
+      expiresInSeconds: DEMO_SESSION_TTL_SECONDS,
+      user: { email, role: 'student', demo: true },
+    };
+  }
+
   async verifySessionToken(token: string): Promise<AuthenticatedUser> {
     try {
       const { payload } = await jwtVerify(token, this.jwtKey, {
@@ -221,16 +251,28 @@ export class AuthService {
         audience: SESSION_AUDIENCE,
       });
 
-      const email = typeof payload.sub === 'string' ? payload.sub : '';
+      const subject = typeof payload.sub === 'string' ? payload.sub : '';
+      const demo = payload.demo === true;
+      const email = demo ? (typeof payload.email === 'string' ? payload.email : '') : subject;
       const role = payload.role === 'officer' || payload.role === 'student' ? payload.role : null;
       const exp = typeof payload.exp === 'number' ? payload.exp : 0;
       const jti = typeof payload.jti === 'string' ? payload.jti : '';
 
-      if (!email || !role || !exp || !jti) {
+      if (
+        !email ||
+        !role ||
+        !exp ||
+        !jti ||
+        (demo &&
+          (role !== 'student' ||
+            subject !== email.slice(0, -'@demo.invalid'.length) ||
+            !/^demo-[0-9a-f]{8}$/.test(subject))) ||
+        (!demo && payload.demo !== undefined)
+      ) {
         throw new AuthError('Invalid session token', 401);
       }
 
-      return { email, role, exp, jti };
+      return { email, role, demo, exp, jti };
     } catch {
       throw new AuthError('Invalid or expired session token', 401);
     }

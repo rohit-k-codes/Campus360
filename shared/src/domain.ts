@@ -301,3 +301,14 @@ export const ChatReplySchema = z
   })
   .strict();
 export type ChatReply = z.infer<typeof ChatReplySchema>;
+
+export const EmailPreviewSchema = z
+  .object({
+    subject: z.string().max(300),
+    recipients: z.array(z.string().max(254)).max(200),
+    html: z.string().max(100_000),
+    text: z.string().max(50_000),
+    calendarPreview: z.string().max(50_000).optional(),
+  })
+  .strict();
+export type EmailPreview = z.infer<typeof EmailPreviewSchema>;

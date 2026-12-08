@@ -49,6 +49,9 @@ export const VerifyOtpBodySchema = z
   .strict();
 export type VerifyOtpBody = z.infer<typeof VerifyOtpBodySchema>;
 
+export const DemoLoginBodySchema = z.object({}).strict();
+export type DemoLoginBody = z.infer<typeof DemoLoginBodySchema>;
+
 // --- Core Engine ---
 export const ExtractSkillsBodySchema = z
   .object({
@@ -109,6 +112,11 @@ export const AiResumeFeedbackBodySchema = z
     resumeText: z.string().trim().min(10).max(MAX_RESUME_CHARS),
     extractedSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT),
     targetRoleId: RoleIdSchema,
+    currentSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    readinessScore: z.number().int().min(0).max(100).optional(),
+    missingSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    hoursPerWeek: z.number().int().min(1).max(80).optional(),
+    targetDate: DateYmdSchema.optional(),
   })
   .strict();
 export type AiResumeFeedbackBody = z.infer<typeof AiResumeFeedbackBodySchema>;
@@ -144,6 +152,11 @@ export const AiEvaluateAnswerBodySchema = z
     targetRoleId: RoleIdSchema,
     question: z.string().trim().min(5).max(1000),
     answer: z.string().trim().min(1).max(4000),
+    currentSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    readinessScore: z.number().int().min(0).max(100).optional(),
+    missingSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    hoursPerWeek: z.number().int().min(1).max(80).optional(),
+    targetDate: DateYmdSchema.optional(),
   })
   .strict();
 export type AiEvaluateAnswerBody = z.infer<typeof AiEvaluateAnswerBodySchema>;

@@ -18,6 +18,7 @@ import type {
 export interface SessionUser {
   email: string;
   role: UserRole;
+  demo?: boolean;
 }
 
 export interface ChatTurn {
@@ -57,24 +58,20 @@ export interface AppMemoryState {
   roadmap: RoadmapPlan | null;
   roadmapExplanation: {
     source: 'gemini' | 'fallback';
-    notice?: string;
     data: RoadmapExplanation;
   } | null;
-  resumeFeedback: { source: 'gemini' | 'fallback'; notice?: string; data: ResumeFeedback } | null;
+  resumeFeedback: { source: 'gemini' | 'fallback'; data: ResumeFeedback } | null;
   mockInterview: {
     source: 'gemini' | 'fallback';
-    notice?: string;
     data: MockInterviewQuestions;
   } | null;
   answerEvaluation: {
     source: 'gemini' | 'fallback';
-    notice?: string;
     data: AnswerEvaluation;
   } | null;
   chatHistory: ChatTurn[];
   lastChatMeta: {
     source: 'gemini' | 'fallback';
-    notice?: string;
     suggestedFollowUps: string[];
   } | null;
   achievements: AchievementEvent[];
@@ -148,7 +145,7 @@ export function useAppState() {
 
   const appendChatExchange = (
     userMsg: string,
-    replyRes: { source: 'gemini' | 'fallback'; notice?: string; data: ChatReply },
+    replyRes: { source: 'gemini' | 'fallback'; data: ChatReply },
   ) => {
     setState((prev) => ({
       ...prev,
@@ -163,7 +160,6 @@ export function useAppState() {
       ].slice(-10),
       lastChatMeta: {
         source: replyRes.source,
-        notice: replyRes.notice,
         suggestedFollowUps: replyRes.data.suggestedFollowUps,
       },
     }));

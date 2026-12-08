@@ -1,16 +1,6 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import type { CohortAnalytics } from '@shared/index.js';
+import React, { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Bar, BarChart, CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts';
+import type { CohortAnalytics, EmailPreview } from '@shared/index.js';
 import { apiFetch, ApiClientError } from '../api/client';
 
 interface BulkSendResponse {
@@ -19,20 +9,26 @@ interface BulkSendResponse {
   sent: number;
   failed: number;
   results: Array<{ email: string; status: 'sent' | 'failed'; error?: string }>;
+  preview?: EmailPreview;
 }
 
 interface OfficerDashboardProps {
   token: string;
+  demoMode: boolean;
+  onEmailPreview: (preview: EmailPreview) => void;
 }
 
-export default function OfficerDashboard({ token }: OfficerDashboardProps) {
+export default function OfficerDashboard({
+  token,
+  demoMode,
+  onEmailPreview,
+}: OfficerDashboardProps) {
   const [activeSubTab, setActiveSubTab] = useState<'analytics' | 'announcements' | 'interviews'>(
     'analytics',
   );
   const [analytics, setAnalytics] = useState<CohortAnalytics | null>(null);
   const [loadingAnalytics, setLoadingAnalytics] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [aiHealth, setAiHealth] = useState<{ status: string } | null>(null);
 
   // Announcement state
   const [company, setCompany] = useState('');
@@ -70,11 +66,6 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
 
   useEffect(() => {
     void loadDemoCohort();
-    const controller = new AbortController();
-    void apiFetch<{ status: string }>('/api/health/ai', { token, signal: controller.signal })
-      .then(setAiHealth)
-      .catch(() => setAiHealth({ status: 'degraded' }));
-    return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
@@ -131,6 +122,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
         },
       });
       setBulkSummary(res);
+      if (res.preview) onEmailPreview(res.preview);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to send announcement.');
     } finally {
@@ -159,6 +151,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
         },
       });
       setIntSummary(res);
+      if (res.preview) onEmailPreview(res.preview);
     } catch (err) {
       setError(
         err instanceof ApiClientError ? err.message : 'Failed to send interview notification.',
@@ -178,13 +171,8 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
           </ol>
         </nav>
         <h1 tabIndex={-1}>Placement Officer Dashboard</h1>
-        {aiHealth && (
-          <span
-            className={`badge ${aiHealth.status === 'ok' ? 'badge-success' : 'badge-warning'}`}
-            role="status"
-          >
-            AI health: {aiHealth.status === 'ok' ? 'Available' : 'Degraded'}
-          </span>
+        {demoMode && (
+          <p className="ai-source">Read-only demo analytics. No cohort data is saved.</p>
         )}
       </header>
       <nav className="officer-nav" aria-label="Officer sections">
@@ -196,22 +184,26 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
         >
           Cohort Analytics
         </button>
-        <button
-          type="button"
-          aria-current={activeSubTab === 'announcements' ? 'page' : undefined}
-          className="btn"
-          onClick={() => setActiveSubTab('announcements')}
-        >
-          Placement Announcements
-        </button>
-        <button
-          type="button"
-          aria-current={activeSubTab === 'interviews' ? 'page' : undefined}
-          className="btn"
-          onClick={() => setActiveSubTab('interviews')}
-        >
-          Interview Notifications (.ics)
-        </button>
+        {!demoMode && (
+          <>
+            <button
+              type="button"
+              aria-current={activeSubTab === 'announcements' ? 'page' : undefined}
+              className="btn"
+              onClick={() => setActiveSubTab('announcements')}
+            >
+              Placement Announcements
+            </button>
+            <button
+              type="button"
+              aria-current={activeSubTab === 'interviews' ? 'page' : undefined}
+              className="btn"
+              onClick={() => setActiveSubTab('interviews')}
+            >
+              Interview Notifications (.ics)
+            </button>
+          </>
+        )}
       </nav>
 
       {error && (
@@ -223,25 +215,15 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
       {activeSubTab === 'analytics' && (
         <div>
           <div className="card">
-            <div
-              style={{
-                display: 'flex',
-                flexWrap: 'wrap',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.75rem',
-              }}
-            >
+            <div className="officer-analytics-header">
               <div>
-                <h2 style={{ marginBottom: '0.25rem' }}>Anonymized Cohort Visibility</h2>
-                <p style={{ margin: 0, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                <h2 className="heading-compact">Anonymized Cohort Visibility</h2>
+                <p className="copy-muted">
                   No student names or emails are displayed or stored. Upload a CSV (
                   <code>target_role,skills,week</code>) or explore the seeded demo cohort.
                 </p>
               </div>
-              <div
-                style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}
-              >
+              <div className="button-row">
                 <button
                   type="button"
                   className="btn"
@@ -250,7 +232,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                 >
                   Load Demo Cohort
                 </button>
-                <label className="btn btn-primary" style={{ cursor: 'pointer' }}>
+                <label className="btn btn-primary">
                   Upload Cohort CSV
                   <input
                     type="file"
@@ -271,7 +253,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                 </div>
               )}
 
-              <div className="grid-4" style={{ marginBottom: '1rem' }}>
+              <div className="grid-4 section-spaced">
                 <div className="stat-card">
                   <div className="stat-value">{analytics.totalStudents}</div>
                   <div className="stat-label">
@@ -298,16 +280,13 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                   <p className="chart-description">
                     Average readiness score for each placement role.
                   </p>
-                  <div style={{ width: '100%', height: 280 }}>
-                    <ResponsiveContainer>
-                      <BarChart data={analytics.averageReadinessByRole}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="roleId" tick={{ fontSize: 11 }} />
-                        <YAxis domain={[0, 100]} />
-                        <Tooltip />
-                        <Bar dataKey="avgReadiness" fill="#1d4ed8" name="Avg Readiness %" />
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="chart-container chart-tall">
+                    <BarChart width={800} height={280} data={analytics.averageReadinessByRole}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="roleId" tick={{ fontSize: 11 }} />
+                      <YAxis domain={[0, 100]} />
+                      <Bar dataKey="avgReadiness" fill="#1d4ed8" name="Avg Readiness %" />
+                    </BarChart>
                   </div>
                   <details>
                     <summary>View as table</summary>
@@ -335,21 +314,18 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                   <p className="chart-description">
                     Skills missing for the largest number of students.
                   </p>
-                  <div style={{ width: '100%', height: 280 }}>
-                    <ResponsiveContainer>
-                      <BarChart data={analytics.topSkillGaps} layout="vertical">
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis type="number" />
-                        <YAxis
-                          dataKey="skill"
-                          type="category"
-                          width={120}
-                          tick={{ fontSize: 11 }}
-                        />
-                        <Tooltip />
-                        <Bar dataKey="missingCount" fill="#b45309" name="Missing Count" />
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="chart-container chart-tall">
+                    <BarChart
+                      width={800}
+                      height={280}
+                      data={analytics.topSkillGaps}
+                      layout="vertical"
+                    >
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis type="number" />
+                      <YAxis dataKey="skill" type="category" width={120} tick={{ fontSize: 11 }} />
+                      <Bar dataKey="missingCount" fill="#b45309" name="Missing Count" />
+                    </BarChart>
                   </div>
                   <details>
                     <summary>View as table</summary>
@@ -377,16 +353,13 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                   <p className="chart-description">
                     Number of students in each readiness score range.
                   </p>
-                  <div style={{ width: '100%', height: 260 }}>
-                    <ResponsiveContainer>
-                      <BarChart data={analytics.readinessDistribution}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="bucket" />
-                        <YAxis />
-                        <Tooltip />
-                        <Bar dataKey="count" fill="#15803d" name="Students" />
-                      </BarChart>
-                    </ResponsiveContainer>
+                  <div className="chart-container chart-short">
+                    <BarChart width={800} height={260} data={analytics.readinessDistribution}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="bucket" />
+                      <YAxis />
+                      <Bar dataKey="count" fill="#15803d" name="Students" />
+                    </BarChart>
                   </div>
                   <details>
                     <summary>View as table</summary>
@@ -414,22 +387,19 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
                   <p className="chart-description">
                     Average cohort readiness over the recent progress periods.
                   </p>
-                  <div style={{ width: '100%', height: 260 }}>
-                    <ResponsiveContainer>
-                      <LineChart data={analytics.progressTrend}>
-                        <CartesianGrid strokeDasharray="3 3" />
-                        <XAxis dataKey="label" />
-                        <YAxis domain={[0, 100]} />
-                        <Tooltip />
-                        <Line
-                          type="monotone"
-                          dataKey="avgReadiness"
-                          stroke="#1d4ed8"
-                          strokeWidth={2}
-                          name="Avg Readiness %"
-                        />
-                      </LineChart>
-                    </ResponsiveContainer>
+                  <div className="chart-container chart-short">
+                    <LineChart width={800} height={260} data={analytics.progressTrend}>
+                      <CartesianGrid strokeDasharray="3 3" />
+                      <XAxis dataKey="label" />
+                      <YAxis domain={[0, 100]} />
+                      <Line
+                        type="monotone"
+                        dataKey="avgReadiness"
+                        stroke="#1d4ed8"
+                        strokeWidth={2}
+                        name="Avg Readiness %"
+                      />
+                    </LineChart>
                   </div>
                   <details>
                     <summary>View as table</summary>
@@ -460,7 +430,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
       {activeSubTab === 'announcements' && (
         <div className="card">
           <h2>Send Placement Drive Announcement</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+          <p className="copy-muted">
             Sent individually per recipient (addresses are never exposed to peers; max 200 per
             send).
           </p>
@@ -545,7 +515,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
           </form>
 
           {bulkSummary && (
-            <div className="alert alert-info" style={{ marginTop: '1rem' }} aria-live="polite">
+            <div className="alert alert-info section-spaced" aria-live="polite">
               <strong>
                 Summary: {bulkSummary.sent}/{bulkSummary.total} sent ({bulkSummary.failed} failed)
               </strong>
@@ -645,7 +615,7 @@ export default function OfficerDashboard({ token }: OfficerDashboardProps) {
           </form>
 
           {intSummary && (
-            <div className="alert alert-info" style={{ marginTop: '1rem' }} aria-live="polite">
+            <div className="alert alert-info section-spaced" aria-live="polite">
               <strong>
                 Summary: {intSummary.sent}/{intSummary.total} sent ({intSummary.failed} failed)
               </strong>

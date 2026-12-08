@@ -10,7 +10,10 @@ if (!fs.existsSync(assetsDir)) {
 
 const gzipBytes = fs
   .readdirSync(assetsDir)
-  .filter((name) => name.endsWith('.js') && (name.startsWith('index-') || name.startsWith('react-vendor-')))
+  .filter(
+    (name) =>
+      name.endsWith('.js') && (name.startsWith('index-') || name.startsWith('react-vendor-')),
+  )
   .reduce(
     (total, name) => total + zlib.gzipSync(fs.readFileSync(path.join(assetsDir, name))).length,
     0,

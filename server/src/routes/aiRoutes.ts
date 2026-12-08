@@ -19,10 +19,24 @@ export function createAiRouter(catalog: StaticCatalog, geminiService: GeminiServ
     validateBody(AiResumeFeedbackBodySchema),
     async (req, res, next) => {
       try {
-        const { resumeText, extractedSkills, targetRoleId } = req.body as {
+        const {
+          resumeText,
+          extractedSkills,
+          targetRoleId,
+          currentSkills,
+          readinessScore,
+          missingSkills,
+          hoursPerWeek,
+          targetDate,
+        } = req.body as {
           resumeText: string;
           extractedSkills: string[];
           targetRoleId: string;
+          currentSkills: string[];
+          readinessScore?: number;
+          missingSkills: string[];
+          hoursPerWeek?: number;
+          targetDate?: string;
         };
         const role = catalog.rolesMap.get(targetRoleId);
         if (!role) {
@@ -36,6 +50,11 @@ export function createAiRouter(catalog: StaticCatalog, geminiService: GeminiServ
           resumeText,
           extractedSkills: normalizeSkills(extractedSkills, catalog.aliasToCanonicalMap),
           targetRole: role,
+          currentSkills: normalizeSkills(currentSkills, catalog.aliasToCanonicalMap),
+          readinessScore,
+          missingSkills,
+          hoursPerWeek,
+          targetDate,
         });
         res.json(result);
       } catch (err) {
@@ -142,10 +161,24 @@ export function createAiRouter(catalog: StaticCatalog, geminiService: GeminiServ
     validateBody(AiEvaluateAnswerBodySchema),
     async (req, res, next) => {
       try {
-        const { targetRoleId, question, answer } = req.body as {
+        const {
+          targetRoleId,
+          question,
+          answer,
+          currentSkills,
+          readinessScore,
+          missingSkills,
+          hoursPerWeek,
+          targetDate,
+        } = req.body as {
           targetRoleId: string;
           question: string;
           answer: string;
+          currentSkills: string[];
+          readinessScore?: number;
+          missingSkills: string[];
+          hoursPerWeek?: number;
+          targetDate?: string;
         };
         const role = catalog.rolesMap.get(targetRoleId);
         if (!role) {
@@ -159,6 +192,11 @@ export function createAiRouter(catalog: StaticCatalog, geminiService: GeminiServ
           targetRole: role,
           question,
           answer,
+          currentSkills: normalizeSkills(currentSkills, catalog.aliasToCanonicalMap),
+          readinessScore,
+          missingSkills,
+          hoursPerWeek,
+          targetDate,
         });
         res.json(result);
       } catch (err) {

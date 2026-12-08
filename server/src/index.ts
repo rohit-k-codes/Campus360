@@ -31,7 +31,6 @@ app.listen(config.port, () => {
       nodeEnv: config.nodeEnv,
       aiConfigured: Boolean(config.geminiApiKey),
       smtpConfigured: config.smtp.configured,
-      demoMode: config.demoMode,
     },
     'Campus360 server listening',
   );

@@ -11,7 +11,12 @@ import {
   generateRoadmap,
   topologicalSortSkills,
 } from '../../server/src/core/roadmap.js';
-import { evaluateQuizSubmission, selectNextQuestion } from '../../server/src/core/quiz.js';
+import {
+  evaluateQuizSubmission,
+  selectNextQuestion,
+  stepDifficultyDown,
+  stepDifficultyUp,
+} from '../../server/src/core/quiz.js';
 import {
   aggregateCohortAnalytics,
   generateDemoCohort,
@@ -118,6 +123,30 @@ describe('Core deterministic engine', () => {
   });
 
   describe('Adaptive quiz engine', () => {
+    it('clamps difficulty transitions and falls back only to unasked questions', () => {
+      expect(stepDifficultyUp('hard')).toBe('hard');
+      expect(stepDifficultyDown('easy')).toBe('easy');
+
+      const firstQuestion = catalog.questions[0]!;
+      expect(
+        selectNextQuestion({
+          skill: 'not-in-catalog',
+          difficulty: firstQuestion.difficulty,
+          askedQuestionIds: [],
+          questionsBySkill: catalog.questionsBySkill,
+          allQuestions: [firstQuestion],
+        })?.id,
+      ).toBe(firstQuestion.id);
+      expect(
+        selectNextQuestion({
+          skill: 'not-in-catalog',
+          askedQuestionIds: [firstQuestion.id],
+          questionsBySkill: catalog.questionsBySkill,
+          allQuestions: [firstQuestion],
+        }),
+      ).toBeNull();
+    });
+
     it('steps difficulty up on streak and emits skill mastery achievement', () => {
       const role = catalog.rolesMap.get('backend-engineer')!;
       const q = selectNextQuestion({
@@ -171,9 +200,81 @@ describe('Core deterministic engine', () => {
       expect(res.nextDifficulty).toBe('medium');
       expect(res.nextStreak).toBe(-1);
     });
+
+    it('rewards a correct hard answer without lowering an existing mastery', () => {
+      const role = catalog.rolesMap.get('backend-engineer')!;
+      const fullQ = catalog.questions.find((q) => q.difficulty === 'hard')!;
+
+      const result = evaluateQuizSubmission({
+        question: fullQ,
+        selectedIndex: fullQ.correctIndex,
+        currentStreak: -1,
+        currentDifficulty: 'hard',
+        masteredSkills: [fullQ.skill],
+        currentSkills: ['git'],
+        role,
+        roadmapSkills: [],
+        skillMetaMap: catalog.skillMetaMap,
+      });
+
+      expect(result.correct).toBe(true);
+      expect(result.nextStreak).toBe(1);
+      expect(result.nextDifficulty).toBe('hard');
+      expect(result.updatedMasteredSkills).toContain(fullQ.skill);
+      expect(result.achievements.some((achievement) => achievement.type === 'skill_mastered')).toBe(
+        false,
+      );
+    });
   });
 
   describe('Officer analytics & CSV hardening', () => {
+    it('handles empty, incomplete, oversized, and truncated CSV input safely', () => {
+      expect(
+        parseCohortCsv('', catalog.rolesMap, catalog.aliasToCanonicalMap).warnings,
+      ).toHaveLength(1);
+      expect(
+        parseCohortCsv(
+          'name,email\nAlice,a@campus.edu',
+          catalog.rolesMap,
+          catalog.aliasToCanonicalMap,
+        ).warnings,
+      ).toContain('CSV header must contain `target_role` and `skills` columns.');
+
+      expect(() =>
+        parseCohortCsv(
+          `${Array.from({ length: 21 }, (_, index) => `column${index}`).join(',')}\nrow`,
+          catalog.rolesMap,
+          catalog.aliasToCanonicalMap,
+        ),
+      ).toThrow(/maximum allowed/);
+
+      const rows = Array.from({ length: 1001 }, () => 'backend-engineer,sql,not-a-week');
+      const parsed = parseCohortCsv(
+        `role,skills,week\n${rows.join('\n')}`,
+        catalog.rolesMap,
+        catalog.aliasToCanonicalMap,
+      );
+      expect(parsed.records).toHaveLength(1000);
+      expect(parsed.records[0]?.weekNumber).toBe(1);
+      expect(parsed.warnings).toContain('CSV truncated to maximum 1000 rows.');
+    });
+
+    it('returns a zeroed analytics result when a cohort has no records', () => {
+      const result = aggregateCohortAnalytics([], catalog.rolesMap, catalog.skillMetaMap, 'csv', [
+        'No valid rows',
+      ]);
+
+      expect(result).toMatchObject({
+        totalStudents: 0,
+        averageReadinessOverall: 0,
+        averageReadinessByRole: [],
+        topSkillGaps: [],
+        progressTrend: [],
+        warnings: ['No valid rows'],
+      });
+      expect(result.readinessDistribution.map((bucket) => bucket.count)).toEqual([0, 0, 0, 0]);
+    });
+
     it('neutralizes formula injection characters in CSV cells', () => {
       expect(sanitizeCsvCell('=CMD("calc")')).toBe('\'=CMD("calc")');
       expect(sanitizeCsvCell('+1+1')).toBe("'+1+1");

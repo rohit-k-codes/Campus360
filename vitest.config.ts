@@ -21,10 +21,25 @@ export default defineConfig({
       ],
       exclude: ['**/*.d.ts', '**/index.ts'],
       thresholds: {
-        statements: 85,
+        statements: 90,
         branches: 70,
-        functions: 85,
-        lines: 85,
+        functions: 90,
+        lines: 90,
+        'server/src/core/**': {
+          statements: 95,
+        },
+        'server/src/services/ai/**': {
+          statements: 95,
+        },
+        'server/src/services/auth/**': {
+          statements: 95,
+        },
+        'server/src/services/email/**': {
+          statements: 95,
+        },
+        'shared/src/**': {
+          statements: 95,
+        },
       },
     },
   },

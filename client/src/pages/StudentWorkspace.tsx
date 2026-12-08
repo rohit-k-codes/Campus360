@@ -1,7 +1,15 @@
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import React, {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import type {
   AchievementEvent,
   AnswerEvaluation,
+  EmailPreview,
   MockInterviewQuestions,
   ProgressExport,
   QuizQuestionPublic,
@@ -12,6 +20,7 @@ import type {
   RoleReadinessResult,
 } from '@shared/index.js';
 import { apiFetch, ApiClientError } from '../api/client';
+import { AiSourceTag } from '../components/AiSourceTag';
 import type { AppMemoryState, ChatTurn } from '../state/useAppState';
 
 type StudentTab = 'profile' | 'analysis' | 'roadmap' | 'practice' | 'chat' | 'report';
@@ -24,10 +33,10 @@ interface StudentWorkspaceProps {
     userMsg: string,
     replyRes: {
       source: 'gemini' | 'fallback';
-      notice?: string;
       data: { reply: string; suggestedFollowUps: string[]; inScope: boolean };
     },
   ) => void;
+  onEmailPreview: (preview: EmailPreview) => void;
 }
 
 export function StudentWorkspace({
@@ -35,6 +44,7 @@ export function StudentWorkspace({
   setState,
   buildProgressExport,
   appendChatExchange,
+  onEmailPreview,
 }: StudentWorkspaceProps) {
   const [activeTab, setActiveTab] = useState<StudentTab>('profile');
   const [manualSkillInput, setManualSkillInput] = useState('');
@@ -57,10 +67,18 @@ export function StudentWorkspace({
     pageHeadingRef.current?.focus();
   }, [activeTab]);
 
-  const getAllSkills = (s: AppMemoryState = state): string[] =>
-    Array.from(
-      new Set([...s.extractedSkills, ...s.manualSkills, ...s.completedSkills, ...s.masteredSkills]),
-    );
+  const allSkills = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...state.extractedSkills,
+          ...state.manualSkills,
+          ...state.completedSkills,
+          ...state.masteredSkills,
+        ]),
+      ),
+    [state.completedSkills, state.extractedSkills, state.manualSkills, state.masteredSkills],
+  );
 
   const runAnalysis = async (skillsToAnalyze: string[], targetRoleId: string) => {
     abortRef.current?.abort();
@@ -105,10 +123,13 @@ export function StudentWorkspace({
     return () => controller.abort();
   }, [state.token, state.roles.length, setState]);
 
-  const selectedReadiness =
-    state.roleReadiness.find((r) => r.roleId === state.targetRoleId) ??
-    state.roleReadiness[0] ??
-    null;
+  const selectedReadiness = useMemo(
+    () =>
+      state.roleReadiness.find((r) => r.roleId === state.targetRoleId) ??
+      state.roleReadiness[0] ??
+      null,
+    [state.roleReadiness, state.targetRoleId],
+  );
 
   const handleExtractSkills = async (e: FormEvent) => {
     e.preventDefault();
@@ -235,14 +256,18 @@ export function StudentWorkspace({
     try {
       const res = await apiFetch<{
         source: 'gemini' | 'fallback';
-        notice?: string;
         data: ResumeFeedback;
       }>('/api/ai/resume-feedback', {
         token: state.token,
         body: {
           resumeText: state.resumeText,
-          extractedSkills: getAllSkills(),
+          extractedSkills: allSkills,
           targetRoleId: state.targetRoleId,
+          currentSkills: allSkills,
+          readinessScore: selectedReadiness?.readinessScore,
+          missingSkills: selectedReadiness?.missingSkills.map((skill) => skill.skill) ?? [],
+          hoursPerWeek: state.hoursPerWeek,
+          targetDate: state.targetDate,
         },
       });
       setState((prev) => ({ ...prev, resumeFeedback: res }));
@@ -262,7 +287,7 @@ export function StudentWorkspace({
         token: state.token,
         body: {
           targetRoleId: state.targetRoleId,
-          currentSkills: getAllSkills(),
+          currentSkills: allSkills,
           hoursPerWeek: state.hoursPerWeek,
           targetDate: state.targetDate,
           completedSkills: state.completedSkills,
@@ -284,14 +309,13 @@ export function StudentWorkspace({
     try {
       const res = await apiFetch<{
         source: 'gemini' | 'fallback';
-        notice?: string;
         data: RoadmapExplanation;
       }>('/api/ai/roadmap-explanation', {
         token: state.token,
         body: {
           targetRoleId: state.targetRoleId,
           orderedSkills: state.roadmap.topologicalOrder,
-          currentSkills: getAllSkills(),
+          currentSkills: allSkills,
           readinessScore: selectedReadiness?.readinessScore,
           missingSkills: selectedReadiness?.missingSkills.map((skill) => skill.skill) ?? [],
           hoursPerWeek: state.hoursPerWeek,
@@ -331,17 +355,22 @@ export function StudentWorkspace({
     setStatusMsg(null);
     try {
       const firstWeek = state.roadmap.weeks[0]!;
-      const res = await apiFetch<{ message: string }>('/api/email/prep-reminder', {
-        token: state.token,
-        body: {
-          targetRoleId: state.targetRoleId,
-          pendingTasks: firstWeek.tasks.map((t) => t.actionItem),
-          milestoneTitle: state.roadmap.milestones[0]?.title ?? `Week ${firstWeek.weekNumber} Plan`,
-          reminderDateTimeIso: new Date(reminderDateTime).toISOString(),
-          durationMinutes: 60,
+      const res = await apiFetch<{ message?: string; preview?: EmailPreview }>(
+        '/api/email/prep-reminder',
+        {
+          token: state.token,
+          body: {
+            targetRoleId: state.targetRoleId,
+            pendingTasks: firstWeek.tasks.map((t) => t.actionItem),
+            milestoneTitle:
+              state.roadmap.milestones[0]?.title ?? `Week ${firstWeek.weekNumber} Plan`,
+            reminderDateTimeIso: new Date(reminderDateTime).toISOString(),
+            durationMinutes: 60,
+          },
         },
-      });
-      setStatusMsg(res.message);
+      );
+      if (res.preview) onEmailPreview(res.preview);
+      else setStatusMsg(res.message ?? 'Reminder sent.');
     } catch (err) {
       setErrorMsg(err instanceof ApiClientError ? err.message : 'Failed to send reminder.');
     } finally {
@@ -399,7 +428,7 @@ export function StudentWorkspace({
           currentStreak: state.quiz.currentStreak,
           currentDifficulty: state.quiz.currentDifficulty,
           masteredSkills: state.masteredSkills,
-          currentSkills: getAllSkills(),
+          currentSkills: allSkills,
           targetRoleId: state.targetRoleId,
           roadmapSkills: state.roadmap?.topologicalOrder ?? [],
         },
@@ -437,13 +466,12 @@ export function StudentWorkspace({
     try {
       const res = await apiFetch<{
         source: 'gemini' | 'fallback';
-        notice?: string;
         data: MockInterviewQuestions;
       }>('/api/ai/mock-interview', {
         token: state.token,
         body: {
           targetRoleId: state.targetRoleId,
-          currentSkills: getAllSkills(),
+          currentSkills: allSkills,
           focusType,
           readinessScore: selectedReadiness?.readinessScore,
           missingSkills: selectedReadiness?.missingSkills.map((skill) => skill.skill) ?? [],
@@ -472,7 +500,6 @@ export function StudentWorkspace({
     try {
       const res = await apiFetch<{
         source: 'gemini' | 'fallback';
-        notice?: string;
         data: AnswerEvaluation;
       }>('/api/ai/evaluate-answer', {
         token: state.token,
@@ -480,6 +507,11 @@ export function StudentWorkspace({
           targetRoleId: state.targetRoleId,
           question: selectedMockQ,
           answer: mockAnswer,
+          currentSkills: allSkills,
+          readinessScore: selectedReadiness?.readinessScore,
+          missingSkills: selectedReadiness?.missingSkills.map((skill) => skill.skill) ?? [],
+          hoursPerWeek: state.hoursPerWeek,
+          targetDate: state.targetDate,
         },
       });
       setState((prev) => ({ ...prev, answerEvaluation: res }));
@@ -501,13 +533,12 @@ export function StudentWorkspace({
     try {
       const res = await apiFetch<{
         source: 'gemini' | 'fallback';
-        notice?: string;
         data: { reply: string; suggestedFollowUps: string[]; inScope: boolean };
       }>('/api/ai/chat', {
         token: state.token,
         body: {
           targetRoleId: state.targetRoleId,
-          currentSkills: getAllSkills(),
+          currentSkills: allSkills,
           readinessScore: selectedReadiness?.readinessScore,
           missingSkills: selectedReadiness?.missingSkills.map((skill) => skill.skill) ?? [],
           hoursPerWeek: state.hoursPerWeek,
@@ -540,17 +571,21 @@ export function StudentWorkspace({
           ? Math.round((state.quiz.totalCorrect / state.quiz.totalAnswered) * 100)
           : 0;
 
-      const res = await apiFetch<{ message: string }>('/api/email/weekly-report', {
-        token: state.token,
-        body: {
-          targetRoleId: state.targetRoleId,
-          completedSkills: getAllSkills(),
-          quizzesTaken: state.quiz.totalAnswered,
-          quizAccuracyPct: accuracy,
-          roadmapProgressPct,
+      const res = await apiFetch<{ message?: string; preview?: EmailPreview }>(
+        '/api/email/weekly-report',
+        {
+          token: state.token,
+          body: {
+            targetRoleId: state.targetRoleId,
+            completedSkills: allSkills,
+            quizzesTaken: state.quiz.totalAnswered,
+            quizAccuracyPct: accuracy,
+            roadmapProgressPct,
+          },
         },
-      });
-      setStatusMsg(res.message);
+      );
+      if (res.preview) onEmailPreview(res.preview);
+      else setStatusMsg(res.message ?? 'Weekly report sent.');
     } catch (err) {
       setErrorMsg(err instanceof ApiClientError ? err.message : 'Failed to email report.');
     } finally {
@@ -563,22 +598,25 @@ export function StudentWorkspace({
     setStatusMsg(null);
     setErrorMsg(null);
     try {
-      const res = await apiFetch<{ sent: boolean; smtpConfigured: boolean }>(
-        '/api/email/achievement',
-        {
-          token: state.token,
-          body: {
-            achievementTitle: ach.title,
-            achievementDescription: ach.description,
-            targetRoleId: state.targetRoleId,
-          },
+      const res = await apiFetch<{
+        sent: boolean;
+        smtpConfigured: boolean;
+        preview?: EmailPreview;
+      }>('/api/email/achievement', {
+        token: state.token,
+        body: {
+          achievementTitle: ach.title,
+          achievementDescription: ach.description,
+          targetRoleId: state.targetRoleId,
         },
-      );
-      setStatusMsg(
-        res.sent
-          ? `Achievement "${ach.title}" emailed to your address.`
-          : 'SMTP not configured on server; achievement recorded in session.',
-      );
+      });
+      if (res.preview) onEmailPreview(res.preview);
+      else
+        setStatusMsg(
+          res.sent
+            ? `Achievement "${ach.title}" emailed to your address.`
+            : 'SMTP not configured on server; achievement recorded in session.',
+        );
     } catch (err) {
       setErrorMsg(err instanceof ApiClientError ? err.message : 'Failed to email achievement.');
     } finally {
@@ -711,7 +749,7 @@ export function StudentWorkspace({
         <div className="grid-2">
           <div className="card">
             <h2>Resume Skill Extractor</h2>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+            <p className="copy-muted copy-sm">
               Paste plain-text resume content (up to 20,000 characters). No files are stored on the
               server.
             </p>
@@ -743,7 +781,7 @@ export function StudentWorkspace({
               <label htmlFor="manual-skill">
                 Add Skill (aliases like js, postgres, ml supported)
               </label>
-              <div style={{ display: 'flex', gap: '0.5rem' }}>
+              <div className="inline-input-row">
                 <input
                   id="manual-skill"
                   className="input"
@@ -758,12 +796,12 @@ export function StudentWorkspace({
             </div>
 
             <div>
-              <strong>Current Session Skills ({getAllSkills().length}):</strong>
+              <strong>Current Session Skills ({allSkills.length}):</strong>
               <div className="pill-list">
-                {getAllSkills().length === 0 ? (
-                  <span style={{ color: 'var(--text-muted)' }}>No skills added yet.</span>
+                {allSkills.length === 0 ? (
+                  <span className="text-muted">No skills added yet.</span>
                 ) : (
-                  getAllSkills().map((skill) => (
+                  allSkills.map((skill) => (
                     <span key={skill} className="badge badge-primary">
                       {skill}
                     </span>
@@ -772,19 +810,17 @@ export function StudentWorkspace({
               </div>
             </div>
 
-            <hr
-              style={{ border: 'none', borderTop: '1px solid var(--border)', margin: '1rem 0' }}
-            />
+            <hr className="section-divider" />
             <h3>User-Held Progress (Stateless)</h3>
-            <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+            <p className="copy-muted copy-xs">
               Download your session JSON to continue later. On import, the server validates schema
               and recomputes all scores.
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="button-row">
               <button type="button" className="btn" onClick={handleDownloadProgress}>
                 Download My Progress (JSON)
               </button>
-              <label className="btn" style={{ cursor: 'pointer' }}>
+              <label className="btn">
                 Import Progress (JSON)
                 <input
                   type="file"
@@ -810,7 +846,7 @@ export function StudentWorkspace({
                 onChange={(e) => {
                   const nextRoleId = e.target.value;
                   setState((prev) => ({ ...prev, targetRoleId: nextRoleId }));
-                  void runAnalysis(getAllSkills(), nextRoleId);
+                  void runAnalysis(allSkills, nextRoleId);
                 }}
               >
                 {state.roles.map((r) => (
@@ -823,14 +859,7 @@ export function StudentWorkspace({
 
             {selectedReadiness ? (
               <div>
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    marginBottom: '0.4rem',
-                  }}
-                >
+                <div className="readiness-heading">
                   <strong>{selectedReadiness.roleTitle} Readiness</strong>
                   <span
                     className="badge badge-primary"
@@ -839,13 +868,15 @@ export function StudentWorkspace({
                     {selectedReadiness.readinessScore}% · Formula
                   </span>
                 </div>
-                <div className="progress-bar-track" aria-label="Role readiness score">
-                  <div
-                    className="progress-bar-fill"
-                    style={{ width: `${selectedReadiness.readinessScore}%` }}
-                  />
-                </div>
-                <p style={{ marginTop: '0.75rem' }}>{selectedReadiness.explanation}</p>
+                <progress
+                  className="readiness-progress"
+                  aria-label="Role readiness score"
+                  max={100}
+                  value={selectedReadiness.readinessScore}
+                >
+                  {selectedReadiness.readinessScore}%
+                </progress>
+                <p className="space-top">{selectedReadiness.explanation}</p>
 
                 <div className="grid-2">
                   <div>
@@ -873,23 +904,15 @@ export function StudentWorkspace({
                 </div>
               </div>
             ) : (
-              <p style={{ color: 'var(--text-muted)' }}>
+              <p className="text-muted">
                 Extract skills from your resume or add skills manually to compute readiness.
               </p>
             )}
           </div>
 
           <div className="card">
-            <div
-              style={{
-                display: 'flex',
-                justifyContent: 'space-between',
-                alignItems: 'center',
-                gap: '0.5rem',
-                flexWrap: 'wrap',
-              }}
-            >
-              <h2 style={{ marginBottom: 0 }}>AI Resume Feedback</h2>
+            <div className="section-header">
+              <h2 className="heading-compact">AI Resume Feedback</h2>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -901,12 +924,10 @@ export function StudentWorkspace({
             </div>
 
             {state.resumeFeedback && (
-              <div style={{ marginTop: '1rem' }} aria-live="polite">
-                {state.resumeFeedback.notice && (
-                  <div className="alert alert-warning">{state.resumeFeedback.notice}</div>
-                )}
+              <div className="space-top" aria-live="polite">
+                <AiSourceTag source={state.resumeFeedback.source} />
                 <p>{state.resumeFeedback.data.summary}</p>
-                <h4>Missing Technical Keywords</h4>
+                <h3>Missing Technical Keywords</h3>
                 <div className="pill-list">
                   {state.resumeFeedback.data.missingTechnicalKeywords.map((kw) => (
                     <span key={kw} className="badge badge-warning">
@@ -914,13 +935,13 @@ export function StudentWorkspace({
                     </span>
                   ))}
                 </div>
-                <h4>Resume Improvements</h4>
+                <h3>Resume Improvements</h3>
                 <ul>
                   {state.resumeFeedback.data.resumeImprovements.map((imp) => (
                     <li key={imp}>{imp}</li>
                   ))}
                 </ul>
-                <h4>Recommended Portfolio Projects</h4>
+                <h3>Recommended Portfolio Projects</h3>
                 <ul>
                   {state.resumeFeedback.data.projectIdeas.map((p) => (
                     <li key={p.title}>
@@ -979,7 +1000,7 @@ export function StudentWorkspace({
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="button-row">
               <button
                 type="button"
                 className="btn btn-primary"
@@ -1002,9 +1023,7 @@ export function StudentWorkspace({
           {state.roadmapExplanation && (
             <div className="card" aria-live="polite">
               <h3>Why This Roadmap Order?</h3>
-              {state.roadmapExplanation.notice && (
-                <div className="alert alert-warning">{state.roadmapExplanation.notice}</div>
-              )}
+              <AiSourceTag source={state.roadmapExplanation.source} />
               <p>{state.roadmapExplanation.data.overview}</p>
               <p>
                 <strong>Ordering Rationale:</strong>{' '}
@@ -1022,14 +1041,7 @@ export function StudentWorkspace({
 
           {state.roadmap && (
             <div className="card">
-              <div
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  flexWrap: 'wrap',
-                  gap: '0.5rem',
-                }}
-              >
+              <div className="flex-between">
                 <h3>
                   {state.roadmap.totalWeeks} Week Plan ({state.roadmap.totalEstimatedHours}h total)
                 </h3>
@@ -1042,21 +1054,12 @@ export function StudentWorkspace({
                 </span>
               </div>
 
-              <div
-                style={{
-                  display: 'flex',
-                  gap: '0.5rem',
-                  alignItems: 'center',
-                  flexWrap: 'wrap',
-                  marginBottom: '1rem',
-                }}
-              >
+              <div className="reminder-row">
                 <label htmlFor="reminder-dt">Schedule Week 1 Study Reminder (.ics):</label>
                 <input
                   id="reminder-dt"
                   type="datetime-local"
-                  className="input"
-                  style={{ width: 'auto' }}
+                  className="input input-inline"
                   value={reminderDateTime}
                   onChange={(e) => setReminderDateTime(e.target.value)}
                 />
@@ -1071,18 +1074,8 @@ export function StudentWorkspace({
               </div>
 
               {state.roadmap.weeks.map((week) => (
-                <div
-                  key={week.weekNumber}
-                  style={{
-                    border: '1px solid var(--border)',
-                    borderRadius: '8px',
-                    padding: '0.85rem',
-                    marginBottom: '0.75rem',
-                  }}
-                >
-                  <div
-                    style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap' }}
-                  >
+                <div key={week.weekNumber} className="roadmap-week">
+                  <div className="flex-between">
                     <strong>
                       Week {week.weekNumber} ({week.startDate} to {week.endDate}) —{' '}
                       {week.totalHours}h
@@ -1097,13 +1090,8 @@ export function StudentWorkspace({
                     {week.tasks.map((task) => {
                       const done = state.completedSkills.includes(task.skill);
                       return (
-                        <li
-                          key={`${week.weekNumber}-${task.skill}`}
-                          style={{ marginBottom: '0.35rem' }}
-                        >
-                          <label
-                            style={{ display: 'inline-flex', alignItems: 'center', gap: '0.5rem' }}
-                          >
+                        <li key={`${week.weekNumber}-${task.skill}`} className="task-item">
+                          <label className="task-label">
                             <input
                               type="checkbox"
                               checked={done}
@@ -1129,9 +1117,7 @@ export function StudentWorkspace({
         <div className="grid-2">
           <div className="card">
             <h2>Adaptive Skill Quiz</h2>
-            <div
-              style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}
-            >
+            <div className="button-row section-spaced">
               <span className="badge badge-primary">
                 Difficulty: {state.quiz.currentDifficulty}
               </span>
@@ -1175,18 +1161,17 @@ export function StudentWorkspace({
             </button>
 
             {state.quiz.activeQuestion && (
-              <div style={{ marginTop: '1rem' }} aria-live="polite">
+              <div className="space-top" aria-live="polite">
                 <p>
                   <strong>[{state.quiz.activeQuestion.difficulty.toUpperCase()}]</strong>{' '}
                   {state.quiz.activeQuestion.prompt}
                 </p>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem' }}>
+                <div className="quiz-options">
                   {state.quiz.activeQuestion.options.map((opt, idx) => (
                     <button
                       key={opt}
                       type="button"
-                      className="btn"
-                      style={{ justifyContent: 'flex-start', textAlign: 'left' }}
+                      className="btn button-left"
                       disabled={busyAction === 'quiz-submit'}
                       onClick={() => void handleSubmitQuizAnswer(idx)}
                     >
@@ -1199,8 +1184,7 @@ export function StudentWorkspace({
 
             {state.quiz.lastFeedback && (
               <div
-                className={`alert ${state.quiz.lastFeedback.correct ? 'alert-success' : 'alert-warning'}`}
-                style={{ marginTop: '1rem' }}
+                className={`alert alert-space-top ${state.quiz.lastFeedback.correct ? 'alert-success' : 'alert-warning'}`}
                 aria-live="polite"
               >
                 <strong>{state.quiz.lastFeedback.correct ? 'Correct!' : 'Incorrect'}</strong>{' '}
@@ -1209,19 +1193,10 @@ export function StudentWorkspace({
             )}
 
             {state.achievements.length > 0 && (
-              <div style={{ marginTop: '1rem' }}>
+              <div className="space-top">
                 <h3>Unlocked Achievements</h3>
                 {state.achievements.map((ach) => (
-                  <div
-                    key={ach.id}
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'center',
-                      gap: '0.5rem',
-                      marginBottom: '0.4rem',
-                    }}
-                  >
+                  <div key={ach.id} className="achievement-row">
                     <span className="badge badge-success">{ach.title}</span>
                     <button
                       type="button"
@@ -1239,20 +1214,11 @@ export function StudentWorkspace({
 
           <div className="card">
             <h2>AI Mock Interview &amp; Evaluation</h2>
-            <div
-              style={{
-                display: 'flex',
-                gap: '0.5rem',
-                alignItems: 'center',
-                flexWrap: 'wrap',
-                marginBottom: '0.75rem',
-              }}
-            >
+            <div className="button-row section-spaced">
               <label htmlFor="mock-focus">Focus:</label>
               <select
                 id="mock-focus"
-                className="select"
-                style={{ width: 'auto' }}
+                className="select select-inline"
                 value={focusType}
                 onChange={(e) => setFocusType(e.target.value as 'technical' | 'hr' | 'mixed')}
               >
@@ -1272,9 +1238,7 @@ export function StudentWorkspace({
 
             {state.mockInterview && (
               <div aria-live="polite">
-                {state.mockInterview.notice && (
-                  <div className="alert alert-warning">{state.mockInterview.notice}</div>
-                )}
+                <AiSourceTag source={state.mockInterview.source} />
                 <div className="form-field">
                   <label htmlFor="mock-q-select">Select Question to Answer</label>
                   <select
@@ -1315,10 +1279,8 @@ export function StudentWorkspace({
             )}
 
             {state.answerEvaluation && (
-              <div style={{ marginTop: '1rem' }} aria-live="polite">
-                {state.answerEvaluation.notice && (
-                  <div className="alert alert-warning">{state.answerEvaluation.notice}</div>
-                )}
+              <div className="space-top" aria-live="polite">
+                <AiSourceTag source={state.answerEvaluation.source} />
                 <div className="pill-list">
                   <span className="badge badge-primary">
                     Correctness: {state.answerEvaluation.data.correctnessScore}/10
@@ -1345,19 +1307,22 @@ export function StudentWorkspace({
       {activeTab === 'chat' && (
         <div className="card">
           <h2>AI Career &amp; Placement Chatbot</h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.88rem' }}>
+          <p className="copy-muted copy-sm">
             Scoped to career, technical study, and placement prep. Conversation history stays in
-            browser memory (last 10 turns). Responses are <strong>AI-generated</strong>; fallback
-            content appears only when AI is unavailable.
+            browser memory (last 10 turns). Responses may be provided by Gemini or Campus360's
+            context-aware guidance engine.
           </p>
 
-          {state.lastChatMeta?.notice && (
-            <div className="alert alert-warning">{state.lastChatMeta.notice}</div>
+          {state.lastChatMeta && (
+            <p className="ai-source">
+              Latest reply source:{' '}
+              {state.lastChatMeta.source === 'gemini' ? 'Gemini' : 'Campus360 guidance engine'}
+            </p>
           )}
 
           <div className="chat-box" aria-live="polite">
             {state.chatHistory.length === 0 ? (
-              <p style={{ color: 'var(--text-muted)', margin: 0 }}>
+              <p className="text-muted no-margin">
                 Ask a question like &quot;What should I study for a backend role?&quot; or &quot;How
                 can I improve my SQL?&quot;
               </p>
@@ -1396,7 +1361,7 @@ export function StudentWorkspace({
             )}
           </div>
 
-          <form onSubmit={(e) => void handleSendChat(e)} style={{ display: 'flex', gap: '0.5rem' }}>
+          <form onSubmit={(e) => void handleSendChat(e)} className="chat-form">
             <label htmlFor="chat-input" className="sr-only">
               Ask career question
             </label>
@@ -1418,7 +1383,7 @@ export function StudentWorkspace({
           </form>
 
           {state.lastChatMeta && state.lastChatMeta.suggestedFollowUps.length > 0 && (
-            <div className="pill-list" style={{ marginTop: '0.75rem' }}>
+            <div className="pill-list space-top-sm">
               {state.lastChatMeta.suggestedFollowUps.map((q) => (
                 <button
                   key={q}
@@ -1437,7 +1402,7 @@ export function StudentWorkspace({
       {activeTab === 'report' && (
         <div className="card">
           <h2>Email My Weekly Progress Report</h2>
-          <p style={{ color: 'var(--text-muted)' }}>
+          <p className="text-muted">
             Sends your current readiness score, completed skills, quiz accuracy, and roadmap
             progress directly to your authenticated email (<strong>{state.user?.email}</strong>).
           </p>

@@ -46,7 +46,7 @@ flowchart LR
 4. **Answer Evaluation** — scores correctness, clarity, and completeness (`0–10`) with actionable suggestions.
 5. **AI Career Chatbot** — bounded client-supplied history (max 10 turns), scoped to career/study topics.
 
-_All AI calls use structured JSON output + Zod validation, 15s `AbortController` timeout, 1 retry, prompt-injection delimiters (`<UNTRUSTED_USER_DATA>`), per-user rate limits, global daily cap, and automatic deterministic fallbacks when `GEMINI_API_KEY` is absent or quota is hit._
+All AI features receive only the selected role, skills, readiness, study capacity, and target date (never account identifiers). Gemini responses use Zod validation, a 30-second per-call timeout, one jittered retry for throttling/upstream outages, and configured model fallbacks. Context-specific Campus360 guidance remains available without an API key; each result names its source in a neutral text label.
 
 ---
 
@@ -58,6 +58,17 @@ _All AI calls use structured JSON output + Zod validation, 15s `AbortController`
 4. **Placement Drive Announcements** (Officer only; max 200 recipients, individual sends, per-recipient summary).
 5. **Achievement Notifications** (authenticated student).
 6. **Interview Notifications** (Officer only; with `.ics` calendar attachment).
+
+---
+
+## Campus360 Problem-Statement Alignment
+
+| Requirement                 | Feature that addresses it                                                                                                                                                                                   |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Campus placement and skills | Role readiness scoring, prioritized skill gaps, resume skill extraction, adaptive quizzes, and prerequisite-ordered roadmaps.                                                                               |
+| Smart assistant             | Role-aware Gemini coaching for resume feedback, roadmap explanations, mock interviews, answer evaluation, and career chat, with a named contextual guidance-engine source when using deterministic results. |
+| Logical decisions           | Explainable weighted readiness scores, prerequisite graph ordering, explicit next-best action reasoning, and cohort aggregates for officer planning.                                                        |
+| Real-world usability        | Stateless sessions and portable progress, first-run onboarding, email and calendar previews in demo mode, accessible workflows, and anonymized cohort analytics.                                            |
 
 ---
 
@@ -81,21 +92,22 @@ _All AI calls use structured JSON output + Zod validation, 15s `AbortController`
 
 ## Environment Variables
 
-| Variable                                        | Required | Default                 | Description                                                     |
-| ----------------------------------------------- | -------- | ----------------------- | --------------------------------------------------------------- |
-| `NODE_ENV`                                      | Yes      | `development`           | `development`, `test`, or `production`                          |
-| `PORT`                                          | No       | `3001`                  | HTTP server port                                                |
-| `APP_ORIGIN`                                    | Yes      | `http://localhost:5173` | Allowed CORS origin                                             |
-| `JWT_SECRET`                                    | Yes      | —                       | Min 32-char secret for session & challenge JWTs                 |
-| `OTP_HMAC_SECRET`                               | Yes      | —                       | Min 32-char secret for OTP HMACs                                |
-| `SESSION_TTL_MINUTES`                           | No       | `45`                    | Session JWT lifetime (15–60)                                    |
-| `OFFICER_EMAILS`                                | No       | `""`                    | Comma-separated allowlist of officer emails                     |
-| `ALLOWED_EMAIL_DOMAINS`                         | No       | `""`                    | Optional comma-separated campus email domains                   |
-| `DEMO_MODE`                                     | No       | `false`                 | Logs OTP to server console **only** when `NODE_ENV!=production` |
-| `GEMINI_API_KEY`                                | No       | `""`                    | Gemini API key (server-side only; falls back if empty)          |
-| `GEMINI_MODEL`                                  | No       | `gemini-2.5-flash`      | Gemini model ID                                                 |
-| `GEMINI_DAILY_CAP`                              | No       | `500`                   | Global daily AI call cap                                        |
-| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No       | —                       | Pooled TLS SMTP configuration                                   |
+| Variable                                        | Required | Default                 | Description                                                         |
+| ----------------------------------------------- | -------- | ----------------------- | ------------------------------------------------------------------- |
+| `NODE_ENV`                                      | Yes      | `development`           | `development`, `test`, or `production`                              |
+| `PORT`                                          | No       | `3000`                  | HTTP server port                                                    |
+| `APP_ORIGIN`                                    | Yes      | `http://localhost:5173` | Allowed CORS origin                                                 |
+| `JWT_SECRET`                                    | Yes      | —                       | Min 32-char secret for session & challenge JWTs                     |
+| `OTP_SECRET`                                    | Yes      | —                       | Min 32-char secret for OTP HMACs                                    |
+| `SESSION_TTL_MINUTES`                           | No       | `30`                    | Session JWT lifetime (15–60)                                        |
+| `OFFICER_EMAILS`                                | No       | `""`                    | Comma-separated allowlist of officer emails                         |
+| `ALLOWED_EMAIL_DOMAINS`                         | No       | `""`                    | Optional comma-separated campus email domains                       |
+| `DEMO_LOGIN_ENABLED`                            | No       | `true` in development   | Enables the no-email demo entry point; set explicitly in deployment |
+| `GEMINI_API_KEY`                                | No       | `""`                    | Gemini API key (server-side only; falls back if empty)              |
+| `GEMINI_MODEL`                                  | No       | `gemini-2.5-flash`      | Gemini model ID                                                     |
+| `GEMINI_FALLBACK_MODELS`                        | No       | `""`                    | Comma-separated alternate model IDs                                 |
+| `GEMINI_DAILY_CAP`                              | No       | `500`                   | Global daily AI call cap                                            |
+| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No       | —                       | Pooled TLS SMTP configuration                                       |
 
 ---
 
@@ -111,10 +123,13 @@ npm run build
 npm start
 ```
 
+### Manual Lighthouse
+
+Build and run the production app with the deployment environment configured, then open its URL in Chrome DevTools and run Lighthouse for desktop and mobile. Record Accessibility, Performance, and Best Practices scores with the review results. Lighthouse is not run in CI.
+
 ### Demo Access Instructions
 
-- **Local Demo**: Set `DEMO_MODE=true` (requires `NODE_ENV=development`) and `OFFICER_EMAILS=officer@campus.edu` in `.env`. Request an OTP in the UI and read the 6-digit code from the server console.
-- **Production Demo**: Configure SMTP credentials so OTPs are delivered to your inbox, and add your officer demo email to `OFFICER_EMAILS`. (`DEMO_MODE` is automatically disabled when `NODE_ENV=production`.)
+Select **Try the demo (no sign-in)** on the login page. It opens a 20-minute student session with synthetic data, access to seeded read-only officer analytics, and email previews that are never sent. The demo endpoint is deliberately unauthenticated and is protected by a per-IP rate limit. `DEMO_LOGIN_ENABLED` defaults to enabled in development; Render sets it explicitly for the judged deployment. Set it to `false` to hide the button and return 404 from the endpoint.
 
 ---
 
@@ -125,7 +140,7 @@ npm start
    - **Build Command**: `npm ci && npm run build`
    - **Start Command**: `npm start`
    - **Health Check Path**: `/api/health`
-3. Set `APP_ORIGIN` (your Render URL), `OFFICER_EMAILS`, `GEMINI_API_KEY`, and `SMTP_*` variables in Render's dashboard (`JWT_SECRET` and `OTP_HMAC_SECRET` are auto-generated by `render.yaml`).
+3. Set `APP_ORIGIN` (your Render URL), `OFFICER_EMAILS`, `GEMINI_API_KEY`, and `SMTP_*` variables in Render's dashboard (`JWT_SECRET` and `OTP_SECRET` are auto-generated by `render.yaml`).
 
 **Live Demo URL:** `https://campus360.onrender.com` _(replace with your deployed URL)_
 
@@ -143,16 +158,22 @@ Campus360 uses semantic landmarks, a skip link, one primary page heading, route 
 
 ## Verification Results
 
-Measured in the workspace on 2026-12-08:
+Latest local `npm.cmd run verify`:
 
-| Metric | Target | Measured |
-|---|---:|---:|
-| Tests passing | All | 54 / 54 |
-| Coverage statements | 90% | 85.32% |
-| Lighthouse accessibility | 98 | Not yet run |
-| Lighthouse performance | 95 | Not yet run |
-| Lighthouse best practices | 97 | Not yet run |
-| Initial JS gzip | <= 200 KB | ~18.4 KB |
-| npm audit high/critical | 0 | 2 critical, 9 moderate, 0 high |
+| Metric                               | Target               | Measured                                   | Remaining gap                            |
+| ------------------------------------ | -------------------- | ------------------------------------------ | ---------------------------------------- |
+| Verification command                 | Pass                 | Pass                                       | None                                     |
+| Tests                                | All pass             | 93 / 93                                    | None                                     |
+| Overall statement coverage           | >= 90%               | 95.21%                                     | None                                     |
+| Core/auth/AI/email/schema statements | >= 95%               | 96.19% / 96.27% / 95.93% / 95.01% / 99.57% | None                                     |
+| Initial JavaScript gzip              | <= 200 KB            | 20 KiB                                     | None                                     |
+| Production dependency audit (high+)  | 0 findings           | 0 findings                                 | None                                     |
+| Production CSP header checks         | No unsafe directives | Pass; `frame-ancestors 'none'` is present  | Browser-level production check not run   |
+| Lighthouse accessibility             | >= 98                | Not run                                    | Not measured                             |
+| Lighthouse performance               | >= 95                | Not run                                    | Not measured                             |
+| Lighthouse best practices            | >= 97                | Not run                                    | Not measured                             |
+| Offline Playwright demo smoke        | Reliable run         | Not added                                  | Mocked end-to-end reliability not proven |
+
+Use the manual Lighthouse instructions above for browser-based scores. The initial JavaScript gzip budget excludes the separately lazy-loaded charts chunk.
 
 Assumptions and limitations include stateless refresh loss, in-memory OTP/rate-limit state, on-demand SMTP only, and no long-term cohort database.

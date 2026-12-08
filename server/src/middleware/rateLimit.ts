@@ -9,6 +9,9 @@ function getEmailKey(req: Request): string {
 }
 
 function getUserKey(req: AuthenticatedRequest): string {
+  if (req.user?.demo) {
+    return `demo:${req.user.jti}`;
+  }
   return req.user?.email ?? req.ip ?? 'unknown';
 }
 
@@ -58,6 +61,18 @@ export function createOtpVerifyEmailLimiter(isTestEnv: boolean) {
     keyGenerator: getEmailKey,
     message: {
       error: { code: 'RATE_LIMITED', message: 'Too many verification attempts. Try again later.' },
+    },
+  });
+}
+
+export function createDemoLoginIpLimiter() {
+  return rateLimit({
+    windowMs: 60 * 60 * 1000,
+    max: 10,
+    standardHeaders: true,
+    legacyHeaders: false,
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Demo sign-in limit reached. Try again later.' },
     },
   });
 }

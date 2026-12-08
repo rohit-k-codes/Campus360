@@ -1,5 +1,10 @@
 import { Router } from 'express';
-import { RequestOtpBodySchema, VerifyOtpBodySchema } from '../../../shared/src/index.js';
+import {
+  DemoLoginBodySchema,
+  RequestOtpBodySchema,
+  VerifyOtpBodySchema,
+  type EmailPreview,
+} from '../../../shared/src/index.js';
 import type { AppConfig } from '../config/env.js';
 import { createRequireAuth, type AuthenticatedRequest } from '../middleware/auth.js';
 import {
@@ -7,11 +12,13 @@ import {
   createOtpRequestIpLimiter,
   createOtpVerifyEmailLimiter,
   createOtpVerifyIpLimiter,
+  createDemoLoginIpLimiter,
 } from '../middleware/rateLimit.js';
 import { validateBody } from '../middleware/validate.js';
 import { OTP_EXPIRY_SECONDS, type AuthService } from '../services/auth/authService.js';
 import type { EmailService } from '../services/email/emailService.js';
 import { getErrorCode, logger, maskEmail, safeErrorMessage } from '../utils/logger.js';
+import { renderWelcomeEmail } from '../services/email/templates.js';
 
 export function createAuthRouter(deps: {
   config: AppConfig;
@@ -22,6 +29,57 @@ export function createAuthRouter(deps: {
   const router = Router();
   const isTest = config.nodeEnv === 'test';
   const requireAuth = createRequireAuth(authService);
+
+  router.use(async (req, res, next) => {
+    if (
+      !['/request-otp', '/verify'].includes(req.path) ||
+      !req.headers.authorization?.startsWith('Bearer ')
+    ) {
+      next();
+      return;
+    }
+    try {
+      const user = await authService.verifySessionToken(
+        req.headers.authorization.slice('Bearer '.length).trim(),
+      );
+      if (user.demo) {
+        res.status(403).json({
+          error: { code: 'DEMO_EMAIL_RESTRICTED', message: 'Demo sessions cannot send email.' },
+        });
+        return;
+      }
+    } catch {
+      // Invalid bearer tokens do not authenticate the public OTP flow.
+    }
+    next();
+  });
+
+  router.post(
+    '/demo',
+    (req, res, next) => {
+      if (!config.demoLoginEnabled) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Not found' } });
+        return;
+      }
+      next();
+    },
+    createDemoLoginIpLimiter(),
+    validateBody(DemoLoginBodySchema),
+    async (_req, res, next) => {
+      try {
+        const session = await authService.createDemoSession();
+        const welcome = renderWelcomeEmail('student');
+        const welcomePreview: EmailPreview = {
+          ...welcome,
+          recipients: [maskEmail(session.user.email)],
+        };
+        logger.info({ event: 'demo_login', role: 'student' }, 'Demo session issued');
+        res.json({ ...session, welcomePreview });
+      } catch (error) {
+        next(error);
+      }
+    },
+  );
 
   router.post(
     '/request-otp',
@@ -58,19 +116,13 @@ export function createAuthRouter(deps: {
             },
             'OTP email delivery failed',
           );
-          if (!config.demoMode || config.nodeEnv === 'production') {
-            res.status(502).json({
-              error: {
-                code: 'EMAIL_SERVICE_UNAVAILABLE',
-                message: 'Email service unavailable, try again',
-              },
-            });
-            return;
-          }
-        }
-
-        if (config.demoMode && config.nodeEnv !== 'production') {
-          console.info(`[DEMO_MODE] OTP for ${maskEmail(email)}: ${otp}`);
+          res.status(502).json({
+            error: {
+              code: 'EMAIL_SERVICE_UNAVAILABLE',
+              message: 'Email service unavailable, try again',
+            },
+          });
+          return;
         }
 
         logger.info({ recipient: maskEmail(email) }, 'OTP challenge issued');

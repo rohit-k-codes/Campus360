@@ -23,6 +23,8 @@ export function safeErrorMessage(error: unknown, secrets: string[] = []): string
   let message = (error instanceof Error ? error.message : 'Unknown error').slice(0, 500);
   for (const secret of secrets.filter(Boolean)) {
     const escapedSecret = secret.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    // The secret is escaped before compiling the redaction-only regular expression.
+    // eslint-disable-next-line security/detect-non-literal-regexp
     message = message.replace(new RegExp(escapedSecret, 'gi'), '[REDACTED]');
   }
   return message

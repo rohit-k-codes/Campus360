@@ -9,7 +9,7 @@ import {
 
 function createTestHarness(
   options: {
-    demoMode?: boolean;
+    demoLoginEnabled?: boolean;
     allowedEmailDomains?: string;
     sendMail?: (payload: SendMailPayload) => Promise<{ messageId?: string }>;
   } = {},
@@ -23,7 +23,7 @@ function createTestHarness(
     OTP_SECRET: 'integration-test-otp-hmac-secret-32-characters!',
     OFFICER_EMAILS: 'officer@campus.edu',
     ALLOWED_EMAIL_DOMAINS: options.allowedEmailDomains ?? 'campus.edu',
-    DEMO_MODE: options.demoMode ? 'true' : 'false',
+    DEMO_LOGIN_ENABLED: options.demoLoginEnabled === false ? 'false' : 'true',
     GEMINI_API_KEY: '',
   });
 
@@ -76,12 +76,178 @@ async function loginAs(
 }
 
 describe('Campus360 API Integration', () => {
+  it('sets strict production security headers and serves security.txt', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'production',
+      APP_ORIGIN: 'https://campus.example.edu',
+      JWT_SECRET: 'production-header-test-jwt-secret-at-least-32',
+      OTP_SECRET: 'production-header-test-otp-secret-at-least-32',
+    });
+    const app = createApp({ config });
+    const response = await request(app).get('/api/health');
+
+    expect(response.headers['strict-transport-security']).toContain('max-age=31536000');
+    expect(response.headers['x-content-type-options']).toBe('nosniff');
+    expect(response.headers['referrer-policy']).toBe('strict-origin-when-cross-origin');
+    expect(response.headers['permissions-policy']).toContain('geolocation=()');
+    expect(response.headers['content-security-policy']).toContain("style-src 'self'");
+    expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(response.headers['content-security-policy']).not.toMatch(/unsafe-inline|unsafe-eval/);
+    expect((await request(app).get('/.well-known/security.txt')).status).toBe(200);
+    expect(
+      (await request(app).get('/api/health').set('Origin', 'https://evil.example')).status,
+    ).toBe(403);
+    expect(
+      (await request(app).get('/api/health').set('Origin', 'https://campus.example.edu')).headers[
+        'access-control-allow-origin'
+      ],
+    ).toBe('https://campus.example.edu');
+  });
+
   it('exposes /api/health without leaking secrets', async () => {
     const { app } = createTestHarness();
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
     expect(res.body.status).toBe('ok');
     expect(res.body).not.toHaveProperty('jwtSecret');
+  });
+
+  it('creates a demo session without OTP and exposes student plus seeded officer analytics', async () => {
+    const { app, sentEmails } = createTestHarness();
+    const demoRes = await request(app).post('/api/auth/demo').send({});
+
+    expect(demoRes.status).toBe(200);
+    expect(demoRes.body.user).toMatchObject({ role: 'student', demo: true });
+    expect(demoRes.body.user.email).toMatch(/^demo-[0-9a-f]{8}@demo\.invalid$/);
+    expect(demoRes.body.expiresInSeconds).toBe(1200);
+    expect(demoRes.body.welcomePreview.subject).toContain('Welcome');
+    expect(sentEmails).toHaveLength(0);
+
+    const token = demoRes.body.token as string;
+    const studentFeatures = await request(app)
+      .get('/api/core/roles')
+      .set('Authorization', `Bearer ${token}`);
+    expect(studentFeatures.status).toBe(200);
+
+    const demoCohort = await request(app)
+      .get('/api/officer/demo-cohort')
+      .set('Authorization', `Bearer ${token}`);
+    expect(demoCohort.status).toBe(200);
+    expect(demoCohort.body.totalStudents).toBe(60);
+  });
+
+  it('returns rendered email previews for demo sessions without invoking SMTP', async () => {
+    const { app, sentEmails } = createTestHarness();
+    const login = await request(app).post('/api/auth/demo').send({});
+    const token = login.body.token as string;
+    const auth = { Authorization: `Bearer ${token}` };
+
+    const previews = await Promise.all([
+      request(app).post('/api/email/welcome-preview').set(auth).send({}),
+      request(app)
+        .post('/api/email/weekly-report')
+        .set(auth)
+        .send({
+          targetRoleId: 'backend-engineer',
+          completedSkills: ['sql'],
+          quizzesTaken: 2,
+          quizAccuracyPct: 50,
+          roadmapProgressPct: 25,
+        }),
+      request(app)
+        .post('/api/email/prep-reminder')
+        .set(auth)
+        .send({
+          targetRoleId: 'backend-engineer',
+          pendingTasks: ['Practice SQL joins'],
+          milestoneTitle: 'Database foundations',
+          reminderDateTimeIso: '2027-01-15T18:00:00.000Z',
+        }),
+      request(app).post('/api/email/achievement').set(auth).send({
+        achievementTitle: 'First skill mastered',
+        achievementDescription: 'Completed SQL practice.',
+        targetRoleId: 'backend-engineer',
+      }),
+      request(app).post('/api/email/announcement').set(auth).send({
+        company: 'Example Co',
+        roleTitle: 'Backend Intern',
+        eligibility: 'All eligible students',
+        deadline: '2027-02-01',
+        applyUrl: 'https://example.com/jobs',
+        recipientsRaw: 'one@campus.edu,two@campus.edu',
+      }),
+      request(app).post('/api/email/interview-notification').set(auth).send({
+        company: 'Example Co',
+        roundName: 'Technical',
+        interviewDateTimeIso: '2027-02-10T10:00:00.000Z',
+        locationOrLink: 'https://meet.example.com/room',
+        recipientsRaw: 'one@campus.edu',
+      }),
+    ]);
+
+    for (const preview of previews) {
+      expect(preview.status).toBe(200);
+      expect([false, 0]).toContain(preview.body.sent);
+      expect(preview.body.preview.subject).toBeTypeOf('string');
+      expect(preview.body.preview.html).toContain('<html');
+      expect(
+        preview.body.preview.recipients.every((recipient: string) => /^[a-z]\*+@/.test(recipient)),
+      ).toBe(true);
+    }
+    expect(previews[2]?.body.preview.calendarPreview).toContain('BEGIN:VCALENDAR');
+    expect(previews[5]?.body.preview.calendarPreview).toContain('BEGIN:VCALENDAR');
+    expect(sentEmails).toHaveLength(0);
+
+    const otpRequest = await request(app)
+      .post('/api/auth/request-otp')
+      .set('Authorization', `Bearer ${token}`)
+      .send({ email: 'student@campus.edu' });
+    expect(otpRequest.status).toBe(403);
+    expect(sentEmails).toHaveLength(0);
+  });
+
+  it('allows demo CSV analysis in memory without granting mutation or broadcast access', async () => {
+    const { app, sentEmails } = createTestHarness();
+    const login = await request(app).post('/api/auth/demo').send({});
+    const token = login.body.token as string;
+    const csv = await request(app)
+      .post('/api/officer/analyze-csv')
+      .set('Authorization', `Bearer ${token}`)
+      .send({
+        filename: 'cohort.csv',
+        mimeType: 'text/csv',
+        csvContent: 'target_role,skills\nbackend-engineer,sql',
+      });
+
+    expect(csv.status).toBe(200);
+    expect(csv.body.source).toBe('csv');
+    const cohort = await request(app)
+      .get('/api/officer/demo-cohort')
+      .set('Authorization', `Bearer ${token}`);
+    expect(cohort.body.totalStudents).toBe(60);
+    expect(sentEmails).toHaveLength(0);
+  });
+
+  it('hides and disables demo login when configuration is off', async () => {
+    const { app } = createTestHarness({ demoLoginEnabled: false });
+
+    expect((await request(app).get('/api/config')).body.demoLoginEnabled).toBe(false);
+    expect((await request(app).post('/api/auth/demo').send({})).status).toBe(404);
+  });
+
+  it('rate limits demo login by IP and rejects unknown request fields', async () => {
+    const strictApp = createTestHarness().app;
+    expect(
+      (await request(strictApp).post('/api/auth/demo').send({ unexpected: true })).status,
+    ).toBe(400);
+
+    const { app } = createTestHarness();
+    const responses = [];
+    for (let index = 0; index < 11; index += 1) {
+      responses.push(await request(app).post('/api/auth/demo').send({}));
+    }
+    expect(responses.slice(0, 10).every((response) => response.status === 200)).toBe(true);
+    expect(responses[10]?.status).toBe(429);
   });
 
   it('restricts the Gemini health check to officers and returns no secrets', async () => {
@@ -123,30 +289,6 @@ describe('Campus360 API Integration', () => {
       code: 'EMAIL_SERVICE_UNAVAILABLE',
       message: 'Email service unavailable, try again',
     });
-  });
-
-  it('issues a demo challenge and prints the OTP when SMTP delivery fails', async () => {
-    const { app } = createTestHarness({
-      demoMode: true,
-      sendMail: async () => {
-        throw Object.assign(new Error('SMTP connection failed'), { code: 'ECONNECTION' });
-      },
-    });
-    const consoleInfo = vi.spyOn(console, 'info').mockImplementation(() => {});
-
-    try {
-      const res = await request(app)
-        .post('/api/auth/request-otp')
-        .send({ email: 'student@campus.edu' });
-
-      expect(res.status).toBe(200);
-      expect(res.body.challenge).toBeTypeOf('string');
-      expect(consoleInfo).toHaveBeenCalledWith(
-        expect.stringMatching(/^\[DEMO_MODE\] OTP for s\*\*\*@campus\.edu: \d{6}$/),
-      );
-    } finally {
-      consoleInfo.mockRestore();
-    }
   });
 
   it('allows a new Gmail user to sign in when no email domains are configured', async () => {
@@ -303,6 +445,5 @@ describe('Campus360 API Integration', () => {
       });
     expect(aiRes.status).toBe(200);
     expect(aiRes.body.source).toBe('fallback');
-    expect(aiRes.body.notice).toBeUndefined();
   });
 });

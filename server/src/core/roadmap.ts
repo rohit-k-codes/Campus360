@@ -173,7 +173,7 @@ export function generateRoadmap(input: GenerateRoadmapInput): RoadmapPlan {
     const skillsFinishedThisWeek: string[] = [];
 
     while (cursor < skillQueue.length && availableHours > 0) {
-      const item = skillQueue[cursor]!;
+      const item = skillQueue.at(cursor)!;
       const allocated = Math.min(availableHours, item.remainingHours);
       item.remainingHours -= allocated;
       availableHours -= allocated;

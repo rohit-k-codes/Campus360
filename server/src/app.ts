@@ -5,7 +5,11 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import type { AppConfig } from './config/env.js';
 import { loadCatalog, type StaticCatalog } from './core/catalog.js';
-import { createRequireAuth, requireRole } from './middleware/auth.js';
+import {
+  createRequireAuth,
+  requireOfficerDashboardAccess,
+  requireRole,
+} from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { createAiUserLimiter } from './middleware/rateLimit.js';
 import { createAiRouter } from './routes/aiRoutes.js';
@@ -42,6 +46,7 @@ export function createApp(deps: AppDependencies): Express {
     new GeminiService({
       apiKey: config.geminiApiKey,
       model: config.geminiModel,
+      fallbackModels: config.geminiFallbackModels,
       dailyCap: config.geminiDailyCap,
     });
   const emailService =
@@ -128,7 +133,7 @@ export function createApp(deps: AppDependencies): Express {
   const requireAuth = createRequireAuth(authService);
 
   // Mount officer CSV route before the 100kb global JSON cap so valid CSVs up to 512kb work
-  app.use('/api/officer', requireAuth, requireRole('officer'), createOfficerRouter(catalog));
+  app.use('/api/officer', requireAuth, requireOfficerDashboardAccess, createOfficerRouter(catalog));
 
   // Strict 100 KB JSON-only body parser for all other API routes
   app.use(express.json({ limit: '100kb', type: 'application/json' }));
@@ -139,9 +144,12 @@ export function createApp(deps: AppDependencies): Express {
       version: '1.0.0',
       aiConfigured: Boolean(config.geminiApiKey),
       smtpConfigured: emailService.isConfigured(),
-      demoMode: config.demoMode && !isProd,
       timestamp: new Date().toISOString(),
     });
+  });
+
+  app.get('/api/config', (_req, res) => {
+    res.json({ demoLoginEnabled: config.demoLoginEnabled });
   });
 
   app.get('/api/health/ai', requireAuth, requireRole('officer'), async (_req, res, next) => {
@@ -164,6 +172,8 @@ export function createApp(deps: AppDependencies): Express {
 
   // Serve built React SPA in production
   const clientDistDir = path.resolve(process.cwd(), 'dist/client');
+  // The static directory is deployment configuration, never derived from request data.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
   if (fs.existsSync(clientDistDir)) {
     app.use(
       '/assets',

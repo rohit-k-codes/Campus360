@@ -1,13 +1,19 @@
 import React, { useState, type FormEvent } from 'react';
 import { apiFetch, ApiClientError } from '../api/client';
+import type { EmailPreview } from '@shared/index.js';
 import type { SessionUser } from '../state/useAppState';
 
 interface LoginPageProps {
-  demoMode: boolean;
-  onAuthenticated: (token: string, user: SessionUser, welcomeEmailSent: boolean) => void;
+  demoLoginEnabled: boolean;
+  onAuthenticated: (
+    token: string,
+    user: SessionUser,
+    welcomeEmailSent: boolean,
+    welcomePreview?: EmailPreview,
+  ) => void;
 }
 
-export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
+export function LoginPage({ demoLoginEnabled, onAuthenticated }: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [challenge, setChallenge] = useState<string | null>(null);
@@ -28,11 +34,27 @@ export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
         { body: { email: email.trim() } },
       );
       setChallenge(res.challenge);
-      setInfo(
-        demoMode ? `${res.message} (DEMO_MODE active: check server console for OTP)` : res.message,
-      );
+      setInfo(res.message);
     } catch (err) {
       setError(err instanceof ApiClientError ? err.message : 'Failed to request OTP.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoLogin = async () => {
+    setError(null);
+    setInfo(null);
+    setLoading(true);
+    try {
+      const res = await apiFetch<{
+        token: string;
+        user: SessionUser;
+        welcomePreview: EmailPreview;
+      }>('/api/auth/demo', { body: {} });
+      onAuthenticated(res.token, res.user, false, res.welcomePreview);
+    } catch (err) {
+      setError(err instanceof ApiClientError ? err.message : 'Demo sign-in failed.');
     } finally {
       setLoading(false);
     }
@@ -66,10 +88,10 @@ export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
   };
 
   return (
-    <div style={{ maxWidth: '480px', margin: '2rem auto' }}>
+    <div className="login-container">
       <div className="card">
         <h1>Sign in to Campus360</h1>
-        <p style={{ color: 'var(--text-muted)' }}>
+        <p className="text-muted">
           Passwordless campus email OTP. Your session lives in memory only—nothing is stored on the
           server or in browser storage.
         </p>
@@ -101,9 +123,7 @@ export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
               />
             </div>
 
-            <div
-              style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}
-            >
+            <div className="checkbox-row">
               <input
                 id="login-is-new"
                 type="checkbox"
@@ -135,7 +155,7 @@ export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
               />
             </div>
 
-            <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <div className="button-row">
               <button
                 type="submit"
                 className="btn btn-primary"
@@ -156,6 +176,20 @@ export function LoginPage({ demoMode, onAuthenticated }: LoginPageProps) {
               </button>
             </div>
           </form>
+        )}
+
+        {demoLoginEnabled && (
+          <div className="demo-login">
+            <button
+              type="button"
+              className="btn"
+              disabled={loading}
+              onClick={() => void handleDemoLogin()}
+            >
+              Try the demo (no sign-in)
+            </button>
+            <p>Sample data, emails are previewed, not sent.</p>
+          </div>
         )}
       </div>
     </div>

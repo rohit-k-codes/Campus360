@@ -1,23 +1,19 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import type { EmailPreview } from '@shared/index.js';
 import { apiFetch } from './api/client';
+import { EmailPreviewModal } from './components/EmailPreviewModal';
 import { LoginPage } from './pages/LoginPage';
 import { StudentWorkspace } from './pages/StudentWorkspace';
 import { useAppState, type SessionUser } from './state/useAppState';
 
 const OfficerDashboard = lazy(() => import('./pages/OfficerDashboard'));
 
-interface HealthInfo {
-  status: string;
-  aiConfigured: boolean;
-  smtpConfigured: boolean;
-  demoMode: boolean;
-}
-
 export function App() {
   const { state, setState, resetSession, buildProgressExport, appendChatExchange } = useAppState();
-  const [health, setHealth] = useState<HealthInfo | null>(null);
+  const [demoLoginEnabled, setDemoLoginEnabled] = useState(false);
   const [workspaceMode, setWorkspaceMode] = useState<'student' | 'officer'>('student');
   const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
+  const [emailPreview, setEmailPreview] = useState<EmailPreview | null>(null);
   const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
 
   useEffect(() => {
@@ -26,24 +22,27 @@ export function App() {
 
   useEffect(() => {
     const controller = new AbortController();
-    void (async () => {
-      try {
-        const res = await apiFetch<HealthInfo>('/api/health', { signal: controller.signal });
-        setHealth(res);
-      } catch {
-        // Ignore abort
-      }
-    })();
+    void apiFetch<{ demoLoginEnabled: boolean }>('/api/config', { signal: controller.signal })
+      .then((config) => setDemoLoginEnabled(config.demoLoginEnabled))
+      .catch(() => setDemoLoginEnabled(false));
     return () => controller.abort();
   }, []);
 
-  const handleAuthenticated = (token: string, user: SessionUser, welcomeEmailSent: boolean) => {
+  const handleAuthenticated = (
+    token: string,
+    user: SessionUser,
+    welcomeEmailSent: boolean,
+    welcomePreview?: EmailPreview,
+  ) => {
     setState((prev) => ({ ...prev, token, user }));
     setWorkspaceMode(user.role === 'officer' ? 'officer' : 'student');
+    if (welcomePreview) setEmailPreview(welcomePreview);
     if (welcomeEmailSent) {
       setWelcomeBanner(`Welcome email sent to ${user.email}.`);
     }
   };
+  const closeEmailPreview = useCallback(() => setEmailPreview(null), []);
+  const hasOfficerView = state.user?.role === 'officer' || state.user?.demo === true;
 
   return (
     <div className="app-shell">
@@ -60,10 +59,7 @@ export function App() {
           <span className="badge badge-primary">Stateless Session</span>
         </div>
 
-        <nav
-          aria-label="Session Controls"
-          style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}
-        >
+        <nav aria-label="Session Controls" className="session-controls">
           <button
             type="button"
             className="btn btn-sm"
@@ -78,22 +74,19 @@ export function App() {
               ? 'System theme'
               : `${theme[0]?.toUpperCase()}${theme.slice(1)} theme`}
           </button>
-          {health && !health.aiConfigured && (
-            <span className="badge badge-warning">AI Fallback Mode</span>
-          )}
           {state.user && (
             <>
               <span className="badge">
                 {state.user.email} ({state.user.role})
               </span>
-              {state.user.role === 'officer' && (
+              {hasOfficerView && (
                 <>
                   <button
                     type="button"
                     className={`btn btn-sm ${workspaceMode === 'officer' ? 'btn-primary' : ''}`}
                     onClick={() => setWorkspaceMode('officer')}
                   >
-                    Officer View
+                    {state.user.demo ? 'Demo Officer View' : 'Officer View'}
                   </button>
                   <button
                     type="button"
@@ -109,6 +102,7 @@ export function App() {
                 className="btn btn-sm"
                 onClick={() => {
                   setWelcomeBanner(null);
+                  setEmailPreview(null);
                   resetSession();
                 }}
               >
@@ -127,10 +121,14 @@ export function App() {
         )}
 
         {!state.token || !state.user ? (
-          <LoginPage demoMode={Boolean(health?.demoMode)} onAuthenticated={handleAuthenticated} />
-        ) : workspaceMode === 'officer' && state.user.role === 'officer' ? (
+          <LoginPage demoLoginEnabled={demoLoginEnabled} onAuthenticated={handleAuthenticated} />
+        ) : workspaceMode === 'officer' && hasOfficerView ? (
           <Suspense fallback={<div className="card">Loading Officer Analytics...</div>}>
-            <OfficerDashboard token={state.token} />
+            <OfficerDashboard
+              token={state.token}
+              demoMode={state.user.demo === true}
+              onEmailPreview={setEmailPreview}
+            />
           </Suspense>
         ) : (
           <StudentWorkspace
@@ -138,9 +136,11 @@ export function App() {
             setState={setState}
             buildProgressExport={buildProgressExport}
             appendChatExchange={appendChatExchange}
+            onEmailPreview={setEmailPreview}
           />
         )}
       </main>
+      {emailPreview && <EmailPreviewModal preview={emailPreview} onClose={closeEmailPreview} />}
     </div>
   );
 }

@@ -48,21 +48,21 @@ function resolveDataDir(): string {
   return path.resolve(process.cwd(), 'server/src/data');
 }
 
+function readCatalogJson<T>(filename: 'skills.json' | 'roles.json' | 'questions.json'): T {
+  const filePath = path.join(resolveDataDir(), filename);
+  // Only the static catalog filenames above are read from the resolved repository data directory.
+  // eslint-disable-next-line security/detect-non-literal-fs-filename
+  return JSON.parse(fs.readFileSync(filePath, 'utf8')) as T;
+}
+
 export function loadCatalog(): StaticCatalog {
   if (cachedCatalog) {
     return cachedCatalog;
   }
 
-  const dataDir = resolveDataDir();
-  const rawSkills = JSON.parse(
-    fs.readFileSync(path.join(dataDir, 'skills.json'), 'utf8'),
-  ) as RawSkillsFile;
-  const roles = JSON.parse(
-    fs.readFileSync(path.join(dataDir, 'roles.json'), 'utf8'),
-  ) as RoleDefinition[];
-  const questions = JSON.parse(
-    fs.readFileSync(path.join(dataDir, 'questions.json'), 'utf8'),
-  ) as QuizQuestionFull[];
+  const rawSkills = readCatalogJson<RawSkillsFile>('skills.json');
+  const roles = readCatalogJson<RoleDefinition[]>('roles.json');
+  const questions = readCatalogJson<QuizQuestionFull[]>('questions.json');
 
   const canonicalSkillsSet = new Set<string>();
   const aliasToCanonicalMap = new Map<string, string>();

@@ -43,7 +43,6 @@ export function requireRole(...allowedRoles: UserRole[]) {
       });
       return;
     }
-
     if (!allowedRoles.includes(req.user.role)) {
       res.status(403).json({
         error: { code: 'FORBIDDEN', message: 'Insufficient permissions for this resource' },
@@ -53,4 +52,26 @@ export function requireRole(...allowedRoles: UserRole[]) {
 
     next();
   };
+}
+
+export function requireOfficerDashboardAccess(
+  req: AuthenticatedRequest,
+  res: Response,
+  next: NextFunction,
+): void {
+  if (req.user?.role === 'officer') {
+    next();
+    return;
+  }
+  const demoReadOnlyRequest =
+    req.user?.demo === true &&
+    ((req.method === 'GET' && req.path === '/demo-cohort') ||
+      (req.method === 'POST' && req.path === '/analyze-csv'));
+  if (demoReadOnlyRequest) {
+    next();
+    return;
+  }
+  res.status(403).json({
+    error: { code: 'FORBIDDEN', message: 'Insufficient permissions for this resource' },
+  });
 }

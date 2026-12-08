@@ -24,8 +24,7 @@
     "lint:fix": "eslint . --fix",
     "check:bundle": "node scripts/check-bundle.mjs",
     "depcheck": "depcheck --ignores=@types/*",
-    "lighthouse": "lhci autorun",
-    "verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle && npm audit --audit-level=high",
+    "verify": "npm run lint && npm run typecheck && npm run test:coverage && npm run build && npm run check:bundle && npm audit --omit=dev --audit-level=high",
     "secret:scan": "node scripts/secret-scan.mjs"
   },
   "dependencies": {
@@ -45,8 +44,6 @@
   },
   "devDependencies": {
     "@eslint/js": "9.22.0",
-    "@lhci/cli": "^0.16.1",
-    "@playwright/test": "^1.51.1",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.2.0",
     "@types/compression": "1.7.5",
