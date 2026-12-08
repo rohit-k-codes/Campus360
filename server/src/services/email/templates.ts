@@ -91,16 +91,18 @@ export function renderWeeklyReportEmail(params: {
 }): RenderedEmail {
   const subject = stripHeaderCrlf(`Campus360 Progress Report: ${params.roleTitle}`);
   const completedList = params.completedSkills.join(', ') || 'None yet';
-  const missingList = params.missingSkills.slice(0, 8).join(', ') || 'None — target skills complete!';
+  const missingList =
+    params.missingSkills.slice(0, 8).join(', ') || 'None — target skills complete!';
 
-  const text = [
-    `Target Role: ${params.roleTitle}`,
-    `Readiness Score: ${params.readinessScore}%`,
-    `Roadmap Progress: ${params.roadmapProgressPct}%`,
-    `Quizzes Taken: ${params.quizzesTaken} (Accuracy: ${params.quizAccuracyPct}%)`,
-    `Completed Skills: ${completedList}`,
-    `Top Remaining Gaps: ${missingList}`,
-  ].join('\n') + FOOTER_TEXT;
+  const text =
+    [
+      `Target Role: ${params.roleTitle}`,
+      `Readiness Score: ${params.readinessScore}%`,
+      `Roadmap Progress: ${params.roadmapProgressPct}%`,
+      `Quizzes Taken: ${params.quizzesTaken} (Accuracy: ${params.quizAccuracyPct}%)`,
+      `Completed Skills: ${completedList}`,
+      `Top Remaining Gaps: ${missingList}`,
+    ].join('\n') + FOOTER_TEXT;
 
   const html = wrapHtml(
     `Progress Report — ${params.roleTitle}`,
@@ -123,16 +125,17 @@ export function renderPrepReminderEmail(params: {
   reminderIso: string;
 }): RenderedEmail {
   const subject = stripHeaderCrlf(`Study Reminder: ${params.milestoneTitle}`);
-  const text = [
-    `Preparation reminder for ${params.roleTitle}`,
-    `Milestone: ${params.milestoneTitle}`,
-    `Scheduled: ${params.reminderIso}`,
-    '',
-    'Pending tasks:',
-    ...params.pendingTasks.map((t) => `- ${t}`),
-    '',
-    'An .ics calendar invite is attached.',
-  ].join('\n') + FOOTER_TEXT;
+  const text =
+    [
+      `Preparation reminder for ${params.roleTitle}`,
+      `Milestone: ${params.milestoneTitle}`,
+      `Scheduled: ${params.reminderIso}`,
+      '',
+      'Pending tasks:',
+      ...params.pendingTasks.map((t) => `- ${t}`),
+      '',
+      'An .ics calendar invite is attached.',
+    ].join('\n') + FOOTER_TEXT;
 
   const html = wrapHtml(
     `Study Reminder: ${params.milestoneTitle}`,
@@ -170,16 +173,17 @@ export function renderPlacementAnnouncementEmail(params: {
 }): RenderedEmail {
   const safeUrl = assertHttpsUrl(params.applyUrl);
   const subject = stripHeaderCrlf(`Placement Drive: ${params.company} — ${params.roleTitle}`);
-  const text = [
-    `Company: ${params.company}`,
-    `Role: ${params.roleTitle}`,
-    `Eligibility: ${params.eligibility}`,
-    `Deadline: ${params.deadline}`,
-    `Apply (HTTPS): ${safeUrl}`,
-    params.notes ? `Notes: ${params.notes}` : '',
-  ]
-    .filter(Boolean)
-    .join('\n') + FOOTER_TEXT;
+  const text =
+    [
+      `Company: ${params.company}`,
+      `Role: ${params.roleTitle}`,
+      `Eligibility: ${params.eligibility}`,
+      `Deadline: ${params.deadline}`,
+      `Apply (HTTPS): ${safeUrl}`,
+      params.notes ? `Notes: ${params.notes}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n') + FOOTER_TEXT;
 
   const html = wrapHtml(
     `Placement Drive: ${params.company}`,
@@ -201,17 +205,18 @@ export function renderInterviewNotificationEmail(params: {
   instructions: string;
 }): RenderedEmail {
   const subject = stripHeaderCrlf(`Interview Schedule: ${params.company} (${params.roundName})`);
-  const text = [
-    `Company: ${params.company}`,
-    `Round: ${params.roundName}`,
-    `Date & Time (UTC): ${params.interviewIso}`,
-    `Location / Link: ${params.locationOrLink}`,
-    params.instructions ? `Instructions: ${params.instructions}` : '',
-    '',
-    'An .ics calendar invite is attached.',
-  ]
-    .filter(Boolean)
-    .join('\n') + FOOTER_TEXT;
+  const text =
+    [
+      `Company: ${params.company}`,
+      `Round: ${params.roundName}`,
+      `Date & Time (UTC): ${params.interviewIso}`,
+      `Location / Link: ${params.locationOrLink}`,
+      params.instructions ? `Instructions: ${params.instructions}` : '',
+      '',
+      'An .ics calendar invite is attached.',
+    ]
+      .filter(Boolean)
+      .join('\n') + FOOTER_TEXT;
 
   const html = wrapHtml(
     `Interview: ${params.company} — ${params.roundName}`,

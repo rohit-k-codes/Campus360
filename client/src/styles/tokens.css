@@ -1,0 +1,74 @@
+:root {
+  color-scheme: light;
+  --campus-bg: #f8fafc;
+  --campus-surface: #ffffff;
+  --campus-surface-alt: #eef2f7;
+  --campus-text: #111827;
+  --campus-muted: #475569;
+  --campus-border: #64748b;
+  --campus-primary: #1d4ed8;
+  --campus-primary-hover: #1e40af;
+  --campus-primary-soft: #dbeafe;
+  --campus-success: #166534;
+  --campus-success-soft: #dcfce7;
+  --campus-warning: #92400e;
+  --campus-warning-soft: #fef3c7;
+  --campus-danger: #991b1b;
+  --campus-danger-soft: #fee2e2;
+  --campus-radius-sm: 8px;
+  --campus-radius-md: 12px;
+  --campus-radius-lg: 16px;
+  --campus-space-1: 0.25rem;
+  --campus-space-2: 0.5rem;
+  --campus-space-3: 0.75rem;
+  --campus-space-4: 1rem;
+  --campus-space-6: 1.5rem;
+  --campus-space-8: 2rem;
+  --campus-shadow-sm: 0 1px 3px rgb(15 23 42 / 0.12);
+  --campus-shadow-md: 0 8px 24px rgb(15 23 42 / 0.12);
+  --campus-font-size-sm: 0.875rem;
+  --campus-font-size-base: 1rem;
+  --campus-font-size-lg: 1.125rem;
+  --campus-font-size-xl: 1.25rem;
+  --campus-font-size-2xl: 1.5rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    color-scheme: dark;
+    --campus-bg: #0f172a;
+    --campus-surface: #1e293b;
+    --campus-surface-alt: #334155;
+    --campus-text: #f8fafc;
+    --campus-muted: #cbd5e1;
+    --campus-border: #94a3b8;
+    --campus-primary: #93c5fd;
+    --campus-primary-hover: #bfdbfe;
+    --campus-primary-soft: #1e3a8a;
+    --campus-success: #86efac;
+    --campus-success-soft: #14532d;
+    --campus-warning: #fde68a;
+    --campus-warning-soft: #713f12;
+    --campus-danger: #fecaca;
+    --campus-danger-soft: #7f1d1d;
+  }
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --campus-bg: #0f172a;
+  --campus-surface: #1e293b;
+  --campus-surface-alt: #334155;
+  --campus-text: #f8fafc;
+  --campus-muted: #cbd5e1;
+  --campus-border: #94a3b8;
+  --campus-primary: #93c5fd;
+  --campus-primary-hover: #bfdbfe;
+  --campus-primary-soft: #1e3a8a;
+  --campus-success: #86efac;
+  --campus-success-soft: #14532d;
+  --campus-warning: #fde68a;
+  --campus-warning-soft: #713f12;
+  --campus-danger: #fecaca;
+  --campus-danger-soft: #7f1d1d;
+}

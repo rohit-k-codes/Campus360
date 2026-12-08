@@ -679,12 +679,27 @@ export class GeminiService {
     orderedSkills: readonly string[];
     currentSkills: readonly string[];
     skillMetaMap: ReadonlyMap<string, SkillMeta>;
+    readinessScore?: number;
+    missingSkills?: readonly string[];
+    hoursPerWeek?: number;
+    targetDate?: string;
   }): Promise<AiResult<RoadmapExplanation>> {
-    const { targetRole, orderedSkills, currentSkills, skillMetaMap } = params;
+    const {
+      targetRole,
+      orderedSkills,
+      currentSkills,
+      skillMetaMap,
+      readinessScore,
+      missingSkills,
+      hoursPerWeek,
+      targetDate,
+    } = params;
     const prompt = [
       `Target role: ${targetRole.title}.`,
       `Current skills: ${currentSkills.join(', ') || 'none'}.`,
       `Topologically ordered roadmap skills: ${orderedSkills.join(' -> ') || 'none'}.`,
+      `Readiness: ${readinessScore ?? 'unknown'}%; missing skills: ${missingSkills?.join(', ') || 'none'};`,
+      `Available study time: ${hoursPerWeek ?? 'unknown'} hours/week; target date: ${targetDate ?? 'not set'}.`,
       'Explain why this prerequisite and weight order is effective for placement readiness.',
       'Return JSON with keys: overview (string), orderingRationale (string), skillImpactNotes ({skill, whyItMatters}[]).',
     ].join('\n');
@@ -718,11 +733,25 @@ export class GeminiService {
     targetRole: RoleDefinition;
     currentSkills: readonly string[];
     focusType: 'technical' | 'hr' | 'mixed';
+    readinessScore?: number;
+    missingSkills?: readonly string[];
+    hoursPerWeek?: number;
+    targetDate?: string;
   }): Promise<AiResult<MockInterviewQuestions>> {
-    const { targetRole, currentSkills, focusType } = params;
+    const {
+      targetRole,
+      currentSkills,
+      focusType,
+      readinessScore,
+      missingSkills,
+      hoursPerWeek,
+      targetDate,
+    } = params;
     const prompt = [
       `Generate 4 ${focusType} mock interview questions for a campus candidate targeting ${targetRole.title}.`,
       `Candidate current skills: ${currentSkills.join(', ') || 'foundational CS'}.`,
+      `Readiness: ${readinessScore ?? 'unknown'}%; missing skills: ${missingSkills?.join(', ') || 'none'};`,
+      `Study capacity: ${hoursPerWeek ?? 'unknown'} hours/week; target date: ${targetDate ?? 'not set'}.`,
       'Return JSON with keys: roleTitle (string), questions ({id, category ("technical"|"hr"), difficulty ("easy"|"medium"|"hard"), question, focusSkill, interviewerHint}[]).',
     ].join('\n');
 
@@ -823,8 +852,21 @@ export class GeminiService {
     currentSkills: readonly string[];
     history: ReadonlyArray<{ role: 'user' | 'assistant'; content: string }>;
     message: string;
+    readinessScore?: number;
+    missingSkills?: readonly string[];
+    hoursPerWeek?: number;
+    targetDate?: string;
   }): Promise<AiResult<ChatReply>> {
-    const { targetRole, currentSkills, history, message } = params;
+    const {
+      targetRole,
+      currentSkills,
+      history,
+      message,
+      readinessScore,
+      missingSkills,
+      hoursPerWeek,
+      targetDate,
+    } = params;
     const formattedHistory = history
       .slice(-10)
       .map((turn) => `${turn.role.toUpperCase()}: ${wrapUntrusted(turn.content, 1000)}`)
@@ -833,6 +875,8 @@ export class GeminiService {
     const prompt = [
       `Target role: ${targetRole ? targetRole.title : 'General Campus Placements'}.`,
       `Student skills: ${currentSkills.join(', ') || 'not specified'}.`,
+      `Readiness: ${readinessScore ?? 'unknown'}%; missing skills: ${missingSkills?.join(', ') || 'none'};`,
+      `Study capacity: ${hoursPerWeek ?? 'unknown'} hours/week; target date: ${targetDate ?? 'not set'}.`,
       formattedHistory ? `Recent conversation:\n${formattedHistory}` : '',
       'Current student question:',
       wrapUntrusted(message, 1500),

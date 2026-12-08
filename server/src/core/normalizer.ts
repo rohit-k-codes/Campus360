@@ -55,10 +55,7 @@ export function extractSkillsFromResume(
     if (!alias) continue;
     const escaped = escapeRegExp(alias);
     // Use non-alphanumeric boundaries; allow trailing period when followed by space or end of text
-    const pattern = new RegExp(
-      `(?:^|[^a-z0-9+#.])${escaped}(?:$|[^a-z0-9+#.]|\\.(?=\\s|$))`,
-      'i',
-    );
+    const pattern = new RegExp(`(?:^|[^a-z0-9+#.])${escaped}(?:$|[^a-z0-9+#.]|\\.(?=\\s|$))`, 'i');
     if (pattern.test(normalizedText)) {
       matchedAliasesCount += 1;
       foundCanonical.add(canonical);

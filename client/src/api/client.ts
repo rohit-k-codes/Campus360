@@ -18,6 +18,9 @@ export async function apiFetch<TResponse>(
     signal?: AbortSignal;
   } = {},
 ): Promise<TResponse> {
+  const timeout = new AbortController();
+  const timeoutId = window.setTimeout(() => timeout.abort(), 20_000);
+  const signal = options.signal ?? timeout.signal;
   const headers: Record<string, string> = {};
   if (options.body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -30,9 +33,10 @@ export async function apiFetch<TResponse>(
     method: options.method ?? (options.body !== undefined ? 'POST' : 'GET'),
     headers,
     body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-    signal: options.signal,
+    signal,
   });
 
+  window.clearTimeout(timeoutId);
   const payload = (await response.json().catch(() => ({}))) as {
     error?: { code?: string; message?: string };
   };

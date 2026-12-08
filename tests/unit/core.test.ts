@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { loadCatalog } from '../../server/src/core/catalog.js';
-import { extractSkillsFromResume, normalizeSkill, normalizeSkills } from '../../server/src/core/normalizer.js';
+import {
+  extractSkillsFromResume,
+  normalizeSkill,
+  normalizeSkills,
+} from '../../server/src/core/normalizer.js';
 import { computeRoleReadiness, rankRolesForUser } from '../../server/src/core/scoring.js';
-import { CycleDetectedError, generateRoadmap, topologicalSortSkills } from '../../server/src/core/roadmap.js';
+import {
+  CycleDetectedError,
+  generateRoadmap,
+  topologicalSortSkills,
+} from '../../server/src/core/roadmap.js';
 import { evaluateQuizSubmission, selectNextQuestion } from '../../server/src/core/quiz.js';
 import {
   aggregateCohortAnalytics,
@@ -32,7 +40,15 @@ describe('Core deterministic engine', () => {
         'Built REST APIs with Node.js and PostgreSQL. Used ReactJS, TypeScript, and Docker. Familiar with Git.';
       const { extractedSkills } = extractSkillsFromResume(resume, catalog.aliasToCanonicalMap);
       expect(extractedSkills).toEqual(
-        expect.arrayContaining(['rest apis', 'node.js', 'sql', 'react', 'typescript', 'docker', 'git']),
+        expect.arrayContaining([
+          'rest apis',
+          'node.js',
+          'sql',
+          'react',
+          'typescript',
+          'docker',
+          'git',
+        ]),
       );
     });
   });
@@ -159,7 +175,7 @@ describe('Core deterministic engine', () => {
 
   describe('Officer analytics & CSV hardening', () => {
     it('neutralizes formula injection characters in CSV cells', () => {
-      expect(sanitizeCsvCell('=CMD("calc")')).toBe("'=CMD(\"calc\")");
+      expect(sanitizeCsvCell('=CMD("calc")')).toBe('\'=CMD("calc")');
       expect(sanitizeCsvCell('+1+1')).toBe("'+1+1");
       expect(sanitizeCsvCell('-2+3')).toBe("'-2+3");
       expect(sanitizeCsvCell('@SUM(A1:A2)')).toBe("'@SUM(A1:A2)");

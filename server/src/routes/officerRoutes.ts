@@ -1,10 +1,6 @@
 import express, { Router } from 'express';
 import { AnalyzeCsvBodySchema } from '../../../shared/src/index.js';
-import {
-  aggregateCohortAnalytics,
-  generateDemoCohort,
-  parseCohortCsv,
-} from '../core/analytics.js';
+import { aggregateCohortAnalytics, generateDemoCohort, parseCohortCsv } from '../core/analytics.js';
 import type { StaticCatalog } from '../core/catalog.js';
 import { validateBody } from '../middleware/validate.js';
 

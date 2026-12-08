@@ -128,7 +128,8 @@ export function parseCohortCsv(
     const normalizedSkills = normalizeSkills(splitSkills, aliasMap);
 
     const parsedWeek = Number.parseInt(rawWeek, 10);
-    const weekNumber = Number.isFinite(parsedWeek) && parsedWeek >= 1 && parsedWeek <= 24 ? parsedWeek : 1;
+    const weekNumber =
+      Number.isFinite(parsedWeek) && parsedWeek >= 1 && parsedWeek <= 24 ? parsedWeek : 1;
 
     records.push({
       targetRoleId: rawRole,

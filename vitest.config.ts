@@ -9,12 +9,23 @@ export default defineConfig({
   },
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.{test,spec}.{ts,tsx}'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json-summary'],
-      include: ['server/src/core/**/*.ts', 'server/src/services/**/*.ts', 'server/src/middleware/**/*.ts', 'shared/src/**/*.ts'],
+      include: [
+        'server/src/core/**/*.ts',
+        'server/src/services/**/*.ts',
+        'server/src/middleware/**/*.ts',
+        'shared/src/**/*.ts',
+      ],
       exclude: ['**/*.d.ts', '**/index.ts'],
+      thresholds: {
+        statements: 85,
+        branches: 70,
+        functions: 85,
+        lines: 85,
+      },
     },
   },
 });

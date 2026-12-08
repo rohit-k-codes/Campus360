@@ -68,7 +68,7 @@ export function createApp(deps: AppDependencies): Express {
         directives: {
           defaultSrc: ["'self'"],
           scriptSrc: ["'self'"],
-          styleSrc: ["'self'", "'unsafe-inline'"],
+          styleSrc: ["'self'"],
           imgSrc: ["'self'", 'data:'],
           connectSrc: ["'self'"],
           fontSrc: ["'self'"],
@@ -81,13 +81,28 @@ export function createApp(deps: AppDependencies): Express {
       },
       hsts: isProd ? { maxAge: 31_536_000, includeSubDomains: true } : false,
       crossOriginEmbedderPolicy: false,
+      referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),
   );
+
+  app.use((_req, res, next) => {
+    res.setHeader(
+      'Permissions-Policy',
+      'camera=(), microphone=(), geolocation=(), payment=(), usb=(), fullscreen=(self)',
+    );
+    next();
+  });
 
   // Strict CORS locked to APP_ORIGIN
   app.use((req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && origin === config.appOrigin) {
+    if (origin && origin !== config.appOrigin) {
+      res.status(403).json({
+        error: { code: 'CORS_FORBIDDEN', message: 'Origin is not allowed.' },
+      });
+      return;
+    }
+    if (origin === config.appOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -101,6 +116,14 @@ export function createApp(deps: AppDependencies): Express {
   });
 
   app.use(compression());
+
+  app.get('/.well-known/security.txt', (_req, res) => {
+    res
+      .type('text/plain')
+      .send(
+        'Contact: mailto:security@campus360.local\nExpires: 2027-12-31T23:59:59.000Z\nPreferred-Languages: en\nCanonical: https://campus360.example/.well-known/security.txt\n',
+      );
+  });
 
   const requireAuth = createRequireAuth(authService);
 
@@ -142,7 +165,25 @@ export function createApp(deps: AppDependencies): Express {
   // Serve built React SPA in production
   const clientDistDir = path.resolve(process.cwd(), 'dist/client');
   if (fs.existsSync(clientDistDir)) {
-    app.use(express.static(clientDistDir, { maxAge: '1d', index: false }));
+    app.use(
+      '/assets',
+      express.static(path.join(clientDistDir, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+        index: false,
+      }),
+    );
+    app.use(
+      express.static(clientDistDir, {
+        maxAge: 0,
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
     app.get('*', (req, res, next) => {
       if (req.path.startsWith('/api/')) {
         next();

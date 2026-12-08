@@ -13,25 +13,41 @@
     { "name": "http & networking", "estimatedHours": 10, "prerequisites": [] },
     { "name": "rest apis", "estimatedHours": 14, "prerequisites": ["http & networking", "sql"] },
     { "name": "data structures & algorithms", "estimatedHours": 35, "prerequisites": [] },
-    { "name": "system design", "estimatedHours": 20, "prerequisites": ["data structures & algorithms", "database design", "rest apis"] },
+    {
+      "name": "system design",
+      "estimatedHours": 20,
+      "prerequisites": ["data structures & algorithms", "database design", "rest apis"]
+    },
     { "name": "linux", "estimatedHours": 12, "prerequisites": [] },
     { "name": "docker", "estimatedHours": 12, "prerequisites": ["linux"] },
     { "name": "kubernetes", "estimatedHours": 18, "prerequisites": ["docker"] },
     { "name": "ci/cd", "estimatedHours": 10, "prerequisites": ["git", "docker"] },
-    { "name": "cloud fundamentals", "estimatedHours": 16, "prerequisites": ["linux", "http & networking"] },
+    {
+      "name": "cloud fundamentals",
+      "estimatedHours": 16,
+      "prerequisites": ["linux", "http & networking"]
+    },
     { "name": "testing & tdd", "estimatedHours": 14, "prerequisites": ["git"] },
     { "name": "web security", "estimatedHours": 14, "prerequisites": ["http & networking"] },
     { "name": "pandas & numpy", "estimatedHours": 14, "prerequisites": ["python"] },
     { "name": "data visualization", "estimatedHours": 12, "prerequisites": ["sql"] },
     { "name": "statistics", "estimatedHours": 18, "prerequisites": [] },
-    { "name": "machine learning", "estimatedHours": 28, "prerequisites": ["python", "pandas & numpy", "statistics"] },
+    {
+      "name": "machine learning",
+      "estimatedHours": 28,
+      "prerequisites": ["python", "pandas & numpy", "statistics"]
+    },
     { "name": "deep learning", "estimatedHours": 24, "prerequisites": ["machine learning"] },
     { "name": "excel & spreadsheets", "estimatedHours": 10, "prerequisites": [] },
     { "name": "product metrics", "estimatedHours": 12, "prerequisites": ["statistics", "sql"] },
     { "name": "react native", "estimatedHours": 20, "prerequisites": ["react", "javascript"] },
     { "name": "accessibility", "estimatedHours": 10, "prerequisites": ["html & css"] },
     { "name": "owasp & appsec", "estimatedHours": 16, "prerequisites": ["web security"] },
-    { "name": "playwright & selenium", "estimatedHours": 14, "prerequisites": ["testing & tdd", "html & css"] }
+    {
+      "name": "playwright & selenium",
+      "estimatedHours": 14,
+      "prerequisites": ["testing & tdd", "html & css"]
+    }
   ],
   "aliases": {
     "js": "javascript",

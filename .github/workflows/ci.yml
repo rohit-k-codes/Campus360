@@ -25,6 +25,9 @@ jobs:
       - name: Security audit
         run: npm audit --audit-level=high
 
+      - name: Secret scan
+        run: npm run secret:scan
+
       - name: Lint
         run: npm run lint
 
@@ -39,3 +42,6 @@ jobs:
 
       - name: Report client bundle size
         run: ls -lh dist/client/assets
+
+      - name: Verify
+        run: npm run verify

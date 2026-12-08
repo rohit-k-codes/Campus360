@@ -18,6 +18,11 @@ export function App() {
   const [health, setHealth] = useState<HealthInfo | null>(null);
   const [workspaceMode, setWorkspaceMode] = useState<'student' | 'officer'>('student');
   const [welcomeBanner, setWelcomeBanner] = useState<string | null>(null);
+  const [theme, setTheme] = useState<'system' | 'light' | 'dark'>('system');
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme === 'system' ? '' : theme;
+  }, [theme]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -42,6 +47,9 @@ export function App() {
 
   return (
     <div className="app-shell">
+      <a className="skip-link" href="#main-content">
+        Skip to main content
+      </a>
       <header className="topbar">
         <div className="brand">
           <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" fill="none">
@@ -52,7 +60,24 @@ export function App() {
           <span className="badge badge-primary">Stateless Session</span>
         </div>
 
-        <nav aria-label="Session Controls" style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}>
+        <nav
+          aria-label="Session Controls"
+          style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', alignItems: 'center' }}
+        >
+          <button
+            type="button"
+            className="btn btn-sm"
+            aria-label={`Theme: ${theme}. Activate to change`}
+            onClick={() =>
+              setTheme((current) =>
+                current === 'system' ? 'light' : current === 'light' ? 'dark' : 'system',
+              )
+            }
+          >
+            {theme === 'system'
+              ? 'System theme'
+              : `${theme[0]?.toUpperCase()}${theme.slice(1)} theme`}
+          </button>
           {health && !health.aiConfigured && (
             <span className="badge badge-warning">AI Fallback Mode</span>
           )}
@@ -94,7 +119,7 @@ export function App() {
         </nav>
       </header>
 
-      <main className="main-container">
+      <main id="main-content" className="main-container" tabIndex={-1}>
         {welcomeBanner && (
           <div className="alert alert-success" role="status">
             {welcomeBanner}
@@ -102,10 +127,7 @@ export function App() {
         )}
 
         {!state.token || !state.user ? (
-          <LoginPage
-            demoMode={Boolean(health?.demoMode)}
-            onAuthenticated={handleAuthenticated}
-          />
+          <LoginPage demoMode={Boolean(health?.demoMode)} onAuthenticated={handleAuthenticated} />
         ) : workspaceMode === 'officer' && state.user.role === 'officer' ? (
           <Suspense fallback={<div className="card">Loading Officer Analytics...</div>}>
             <OfficerDashboard token={state.token} />

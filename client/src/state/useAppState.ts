@@ -23,6 +23,7 @@ export interface SessionUser {
 export interface ChatTurn {
   role: 'user' | 'assistant';
   content: string;
+  timestamp?: string;
 }
 
 export interface QuizState {
@@ -54,12 +55,28 @@ export interface AppMemoryState {
   targetDate: string;
   roleReadiness: RoleReadinessResult[];
   roadmap: RoadmapPlan | null;
-  roadmapExplanation: { source: 'gemini' | 'fallback'; notice?: string; data: RoadmapExplanation } | null;
+  roadmapExplanation: {
+    source: 'gemini' | 'fallback';
+    notice?: string;
+    data: RoadmapExplanation;
+  } | null;
   resumeFeedback: { source: 'gemini' | 'fallback'; notice?: string; data: ResumeFeedback } | null;
-  mockInterview: { source: 'gemini' | 'fallback'; notice?: string; data: MockInterviewQuestions } | null;
-  answerEvaluation: { source: 'gemini' | 'fallback'; notice?: string; data: AnswerEvaluation } | null;
+  mockInterview: {
+    source: 'gemini' | 'fallback';
+    notice?: string;
+    data: MockInterviewQuestions;
+  } | null;
+  answerEvaluation: {
+    source: 'gemini' | 'fallback';
+    notice?: string;
+    data: AnswerEvaluation;
+  } | null;
   chatHistory: ChatTurn[];
-  lastChatMeta: { source: 'gemini' | 'fallback'; notice?: string; suggestedFollowUps: string[] } | null;
+  lastChatMeta: {
+    source: 'gemini' | 'fallback';
+    notice?: string;
+    suggestedFollowUps: string[];
+  } | null;
   achievements: AchievementEvent[];
   quiz: QuizState;
 }
@@ -137,8 +154,12 @@ export function useAppState() {
       ...prev,
       chatHistory: [
         ...prev.chatHistory,
-        { role: 'user' as const, content: userMsg },
-        { role: 'assistant' as const, content: replyRes.data.reply },
+        { role: 'user' as const, content: userMsg, timestamp: new Date().toISOString() },
+        {
+          role: 'assistant' as const,
+          content: replyRes.data.reply,
+          timestamp: new Date().toISOString(),
+        },
       ].slice(-10),
       lastChatMeta: {
         source: replyRes.source,

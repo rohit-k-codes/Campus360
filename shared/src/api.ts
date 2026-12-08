@@ -39,7 +39,10 @@ export type RequestOtpBody = z.infer<typeof RequestOtpBodySchema>;
 export const VerifyOtpBodySchema = z
   .object({
     email: EmailSchema,
-    otp: z.string().trim().regex(/^\d{6}$/, 'OTP must be 6 digits'),
+    otp: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, 'OTP must be 6 digits'),
     challenge: z.string().trim().min(10).max(2048),
     isNew: z.boolean().optional().default(false),
   })
@@ -115,6 +118,10 @@ export const AiRoadmapExplanationBodySchema = z
     targetRoleId: RoleIdSchema,
     orderedSkills: z.array(SkillStringSchema).max(50),
     currentSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT),
+    readinessScore: z.number().int().min(0).max(100).optional(),
+    missingSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    hoursPerWeek: z.number().int().min(1).max(80).optional(),
+    targetDate: DateYmdSchema.optional(),
   })
   .strict();
 export type AiRoadmapExplanationBody = z.infer<typeof AiRoadmapExplanationBodySchema>;
@@ -124,6 +131,10 @@ export const AiMockInterviewBodySchema = z
     targetRoleId: RoleIdSchema,
     currentSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT),
     focusType: z.enum(['technical', 'hr', 'mixed']).optional().default('mixed'),
+    readinessScore: z.number().int().min(0).max(100).optional(),
+    missingSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    hoursPerWeek: z.number().int().min(1).max(80).optional(),
+    targetDate: DateYmdSchema.optional(),
   })
   .strict();
 export type AiMockInterviewBody = z.infer<typeof AiMockInterviewBodySchema>;
@@ -148,6 +159,10 @@ export const AiChatBodySchema = z
   .object({
     targetRoleId: RoleIdSchema.optional(),
     currentSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    readinessScore: z.number().int().min(0).max(100).optional(),
+    missingSkills: z.array(SkillStringSchema).max(MAX_SKILLS_COUNT).optional().default([]),
+    hoursPerWeek: z.number().int().min(1).max(80).optional(),
+    targetDate: DateYmdSchema.optional(),
     history: z.array(ChatTurnSchema).max(MAX_CHAT_HISTORY_TURNS).optional().default([]),
     message: z.string().trim().min(1).max(MAX_CHAT_MESSAGE_CHARS),
   })

@@ -95,7 +95,8 @@ export function loadCatalog(): StaticCatalog {
   const questionsById = new Map<string, QuizQuestionFull>();
   const questionsBySkill = new Map<string, QuizQuestionFull[]>();
   for (const q of questions) {
-    const normSkill = aliasToCanonicalMap.get(q.skill.trim().toLowerCase()) ?? q.skill.toLowerCase();
+    const normSkill =
+      aliasToCanonicalMap.get(q.skill.trim().toLowerCase()) ?? q.skill.toLowerCase();
     const normalizedQuestion: QuizQuestionFull = { ...q, skill: normSkill };
     questionsById.set(q.id, normalizedQuestion);
     const list = questionsBySkill.get(normSkill) ?? [];

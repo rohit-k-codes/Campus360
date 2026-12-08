@@ -18,7 +18,9 @@ export function createOtpRequestIpLimiter(isTestEnv: boolean) {
     max: isTestEnv ? 500 : 15,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { error: { code: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' } },
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' },
+    },
   });
 }
 
@@ -29,7 +31,9 @@ export function createOtpRequestEmailLimiter(isTestEnv: boolean) {
     standardHeaders: true,
     legacyHeaders: false,
     keyGenerator: getEmailKey,
-    message: { error: { code: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' } },
+    message: {
+      error: { code: 'RATE_LIMITED', message: 'Too many OTP requests. Try again later.' },
+    },
   });
 }
 
@@ -66,7 +70,10 @@ export function createAiUserLimiter(isTestEnv: boolean) {
     legacyHeaders: false,
     keyGenerator: (req) => getUserKey(req as AuthenticatedRequest),
     message: {
-      error: { code: 'RATE_LIMITED', message: 'AI request limit reached. Please wait a few minutes.' },
+      error: {
+        code: 'RATE_LIMITED',
+        message: 'AI request limit reached. Please wait a few minutes.',
+      },
     },
   });
 }

@@ -119,7 +119,11 @@ export class AuthService {
     email: string;
     otp: string;
     challenge: string;
-  }): Promise<{ token: string; expiresInSeconds: number; user: { email: string; role: UserRole } }> {
+  }): Promise<{
+    token: string;
+    expiresInSeconds: number;
+    user: { email: string; role: UserRole };
+  }> {
     const normalizedEmail = params.email.trim().toLowerCase();
     const nowMs = Date.now();
     this.pruneExpiredOperationalMaps(nowMs);
@@ -173,7 +177,10 @@ export class AuthService {
     const expectedBuf = Buffer.from(expectedHmac, 'hex');
     const actualBuf = Buffer.from(actualHmac, 'hex');
 
-    if (expectedBuf.length !== actualBuf.length || !crypto.timingSafeEqual(expectedBuf, actualBuf)) {
+    if (
+      expectedBuf.length !== actualBuf.length ||
+      !crypto.timingSafeEqual(expectedBuf, actualBuf)
+    ) {
       throw new AuthError('Invalid or expired verification code', 401);
     }
 

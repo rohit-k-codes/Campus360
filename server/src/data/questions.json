@@ -345,7 +345,12 @@
     "skill": "git",
     "difficulty": "easy",
     "prompt": "Which command creates a new branch and switches to it immediately?",
-    "options": ["git branch new-feat", "git checkout -b new-feat", "git merge new-feat", "git stash"],
+    "options": [
+      "git branch new-feat",
+      "git checkout -b new-feat",
+      "git merge new-feat",
+      "git stash"
+    ],
     "correctIndex": 1,
     "explanation": "`git checkout -b <name>` (or `git switch -c <name>`) creates and checks out the branch."
   },

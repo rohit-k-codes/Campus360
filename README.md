@@ -18,6 +18,7 @@ flowchart LR
 ```
 
 ### Why Stateless & Its Trade-offs
+
 - **Zero persistence**: No database, no file writes, and no `localStorage`/`sessionStorage`/cookies for app data. All user state lives in React memory during the session and is sent per request when needed.
 - **Trade-offs**:
   - Refreshing the browser clears the session (mitigated by optional **Download My Progress (JSON)** and **Import Progress**, where the server validates strictly with Zod and recomputes all derived scores).
@@ -27,6 +28,7 @@ flowchart LR
 ---
 
 ## Core Deterministic Logic
+
 1. **Skill Normalizer & Extractor**: Lowercases, trims, maps aliases (`js -> javascript`, `postgres -> sql`, `ml -> machine learning`), deduplicates via `Map`/`Set` in `O(n)`, and extracts skills from pasted plain-text resumes (max 20,000 chars).
 2. **Weighted Role Readiness Scoring (`0–100`)**:
    $$\text{Readiness} = \text{round}\left(\frac{\sum_{s \in \text{matched}} w_s}{\sum_{s \in \text{role}} w_s} \times 100\right)$$
@@ -37,17 +39,19 @@ flowchart LR
 ---
 
 ## Gemini AI Features (Server-Side Only)
+
 1. **AI Resume Feedback** — strengths, missing technical keywords, improvements, and project ideas.
 2. **Personalized Roadmap Explanation** — explains prerequisite ordering and role impact.
 3. **AI Mock Interview** — tailored technical & HR questions.
 4. **Answer Evaluation** — scores correctness, clarity, and completeness (`0–10`) with actionable suggestions.
 5. **AI Career Chatbot** — bounded client-supplied history (max 10 turns), scoped to career/study topics.
 
-*All AI calls use structured JSON output + Zod validation, 15s `AbortController` timeout, 1 retry, prompt-injection delimiters (`<UNTRUSTED_USER_DATA>`), per-user rate limits, global daily cap, and automatic deterministic fallbacks when `GEMINI_API_KEY` is absent or quota is hit.*
+_All AI calls use structured JSON output + Zod validation, 15s `AbortController` timeout, 1 retry, prompt-injection delimiters (`<UNTRUSTED_USER_DATA>`), per-user rate limits, global daily cap, and automatic deterministic fallbacks when `GEMINI_API_KEY` is absent or quota is hit._
 
 ---
 
 ## SMTP Email Features (TLS + Pooled)
+
 1. **Welcome Email** (sent when user checks "I'm new" during OTP verification).
 2. **Weekly Progress Report** (on-demand; recipient taken strictly from verified JWT).
 3. **Preparation Reminders** with attached `.ics` calendar invite.
@@ -58,6 +62,7 @@ flowchart LR
 ---
 
 ## Security Highlights
+
 - Passwordless 6-digit OTP (`crypto.randomInt`) + salted HMAC challenge + `crypto.timingSafeEqual` + max 5 verify attempts.
 - Short-lived HS256 JWT (`jose`) with `iss`, `aud`, `exp`, `jti`.
 - `helmet` strict CSP (no inline scripts, no `eval`), HSTS in production, strict CORS, 100 KB JSON body cap, `zod` `.strict()` validation on every route.
@@ -67,6 +72,7 @@ flowchart LR
 ---
 
 ## Tech Stack
+
 - **Backend**: Node.js 20+, TypeScript (strict), Express, Zod, Helmet, express-rate-limit, jose, nodemailer, `@google/genai`, pino, ics, compression
 - **Frontend**: React 18, TypeScript, Vite, Recharts, lightweight accessible CSS
 - **Quality**: Vitest, Supertest, ESLint, Prettier, GitHub Actions CI
@@ -75,21 +81,21 @@ flowchart LR
 
 ## Environment Variables
 
-| Variable | Required | Default | Description |
-| --- | --- | --- | --- |
-| `NODE_ENV` | Yes | `development` | `development`, `test`, or `production` |
-| `PORT` | No | `3001` | HTTP server port |
-| `APP_ORIGIN` | Yes | `http://localhost:5173` | Allowed CORS origin |
-| `JWT_SECRET` | Yes | — | Min 32-char secret for session & challenge JWTs |
-| `OTP_HMAC_SECRET` | Yes | — | Min 32-char secret for OTP HMACs |
-| `SESSION_TTL_MINUTES` | No | `45` | Session JWT lifetime (15–60) |
-| `OFFICER_EMAILS` | No | `""` | Comma-separated allowlist of officer emails |
-| `ALLOWED_EMAIL_DOMAINS` | No | `""` | Optional comma-separated campus email domains |
-| `DEMO_MODE` | No | `false` | Logs OTP to server console **only** when `NODE_ENV!=production` |
-| `GEMINI_API_KEY` | No | `""` | Gemini API key (server-side only; falls back if empty) |
-| `GEMINI_MODEL` | No | `gemini-2.5-flash` | Gemini model ID |
-| `GEMINI_DAILY_CAP` | No | `500` | Global daily AI call cap |
-| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No | — | Pooled TLS SMTP configuration |
+| Variable                                        | Required | Default                 | Description                                                     |
+| ----------------------------------------------- | -------- | ----------------------- | --------------------------------------------------------------- |
+| `NODE_ENV`                                      | Yes      | `development`           | `development`, `test`, or `production`                          |
+| `PORT`                                          | No       | `3001`                  | HTTP server port                                                |
+| `APP_ORIGIN`                                    | Yes      | `http://localhost:5173` | Allowed CORS origin                                             |
+| `JWT_SECRET`                                    | Yes      | —                       | Min 32-char secret for session & challenge JWTs                 |
+| `OTP_HMAC_SECRET`                               | Yes      | —                       | Min 32-char secret for OTP HMACs                                |
+| `SESSION_TTL_MINUTES`                           | No       | `45`                    | Session JWT lifetime (15–60)                                    |
+| `OFFICER_EMAILS`                                | No       | `""`                    | Comma-separated allowlist of officer emails                     |
+| `ALLOWED_EMAIL_DOMAINS`                         | No       | `""`                    | Optional comma-separated campus email domains                   |
+| `DEMO_MODE`                                     | No       | `false`                 | Logs OTP to server console **only** when `NODE_ENV!=production` |
+| `GEMINI_API_KEY`                                | No       | `""`                    | Gemini API key (server-side only; falls back if empty)          |
+| `GEMINI_MODEL`                                  | No       | `gemini-2.5-flash`      | Gemini model ID                                                 |
+| `GEMINI_DAILY_CAP`                              | No       | `500`                   | Global daily AI call cap                                        |
+| `SMTP_HOST` / `PORT` / `USER` / `PASS` / `FROM` | No       | —                       | Pooled TLS SMTP configuration                                   |
 
 ---
 
@@ -106,12 +112,14 @@ npm start
 ```
 
 ### Demo Access Instructions
+
 - **Local Demo**: Set `DEMO_MODE=true` (requires `NODE_ENV=development`) and `OFFICER_EMAILS=officer@campus.edu` in `.env`. Request an OTP in the UI and read the 6-digit code from the server console.
 - **Production Demo**: Configure SMTP credentials so OTPs are delivered to your inbox, and add your officer demo email to `OFFICER_EMAILS`. (`DEMO_MODE` is automatically disabled when `NODE_ENV=production`.)
 
 ---
 
 ## Deployment (Render Free Tier)
+
 1. Push this repository to GitHub (`main` branch).
 2. On [Render](https://render.com), create a **New Blueprint** (uses `render.yaml`) or **New Web Service**:
    - **Build Command**: `npm ci && npm run build`
@@ -119,4 +127,32 @@ npm start
    - **Health Check Path**: `/api/health`
 3. Set `APP_ORIGIN` (your Render URL), `OFFICER_EMAILS`, `GEMINI_API_KEY`, and `SMTP_*` variables in Render's dashboard (`JWT_SECRET` and `OTP_HMAC_SECRET` are auto-generated by `render.yaml`).
 
-**Live Demo URL:** `https://campus360.onrender.com` *(replace with your deployed URL)*
+**Live Demo URL:** `https://campus360.onrender.com` _(replace with your deployed URL)_
+
+---
+
+## Screenshots
+
+![Student workspace placeholder](docs/screenshots/student-workspace-placeholder.png)
+![Officer dashboard placeholder](docs/screenshots/officer-dashboard-placeholder.png)
+![Accessibility and mobile placeholder](docs/screenshots/mobile-placeholder.png)
+
+## Accessibility Statement
+
+Campus360 uses semantic landmarks, a skip link, one primary page heading, route focus management, visible focus indicators, live async status, native confirmation dialogs, 44px controls, reduced-motion support, and text alternatives for chart data. Chart data is also exposed through “View as table” controls.
+
+## Verification Results
+
+Measured in the workspace on 2026-12-08:
+
+| Metric | Target | Measured |
+|---|---:|---:|
+| Tests passing | All | 54 / 54 |
+| Coverage statements | 90% | 85.32% |
+| Lighthouse accessibility | 98 | Not yet run |
+| Lighthouse performance | 95 | Not yet run |
+| Lighthouse best practices | 97 | Not yet run |
+| Initial JS gzip | <= 200 KB | ~18.4 KB |
+| npm audit high/critical | 0 | 2 critical, 9 moderate, 0 high |
+
+Assumptions and limitations include stateless refresh loss, in-memory OTP/rate-limit state, on-demand SMTP only, and no long-term cohort database.
