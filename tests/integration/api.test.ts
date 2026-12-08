@@ -98,9 +98,12 @@ describe('Campus360 API Integration', () => {
     expect(response.headers['content-security-policy']).toContain("frame-ancestors 'none'");
     expect(response.headers['content-security-policy']).not.toMatch(/unsafe-inline|unsafe-eval/);
     expect((await request(app).get('/.well-known/security.txt')).status).toBe(200);
-    expect(
-      (await request(app).get('/api/health').set('Origin', 'https://evil.example')).status,
-    ).toBe(403);
+    const forbiddenOrigin = await request(app)
+      .get('/api/health')
+      .set('Origin', 'https://evil.example');
+    expect(forbiddenOrigin.status).toBe(403);
+    expect(forbiddenOrigin.body.error.message).toBe('Origin is not allowed.');
+    expect(JSON.stringify(forbiddenOrigin.body)).not.toContain('https://evil.example');
     expect(
       (await request(app).get('/api/health').set('Origin', 'https://campus.example.edu')).headers[
         'access-control-allow-origin'
@@ -113,6 +116,7 @@ describe('Campus360 API Integration', () => {
     expect(app.get('trust proxy')).toBe(1);
     const res = await request(app).get('/api/health');
     expect(res.status).toBe(200);
+    expect(res.headers['access-control-allow-origin']).toBeUndefined();
     expect(res.body.status).toBe('ok');
     expect(res.body).not.toHaveProperty('jwtSecret');
 
@@ -144,8 +148,14 @@ describe('Campus360 API Integration', () => {
       });
       const [html, script, stylesheet, unknownApi] = await Promise.all([
         request(staticApp).get('/'),
-        request(staticApp).get('/assets/index-test.js').set('Origin', 'http://localhost:3000'),
-        request(staticApp).get('/assets/index-test.css').set('Origin', 'http://localhost:3000'),
+        request(staticApp)
+          .get('/assets/index-test.js')
+          .set('Host', 'localhost:3000')
+          .set('Origin', 'http://localhost:3000'),
+        request(staticApp)
+          .get('/assets/index-test.css')
+          .set('Host', 'localhost:3000')
+          .set('Origin', 'http://localhost:3000'),
         request(staticApp).get('/api/x'),
       ]);
 
@@ -173,10 +183,42 @@ describe('Campus360 API Integration', () => {
     });
     const response = await request(createApp({ config }))
       .get('/api/health')
+      .set('Host', 'localhost:3000')
       .set('Origin', 'http://localhost:3000');
 
     expect(response.status).toBe(200);
     expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
+
+    const proxiedResponse = await request(createApp({ config }))
+      .get('/api/health')
+      .set('Host', 'campus.example.edu')
+      .set('X-Forwarded-Proto', 'https')
+      .set('Origin', 'https://campus.example.edu');
+    expect(proxiedResponse.status).toBe(200);
+    expect(proxiedResponse.headers['access-control-allow-origin']).toBe(
+      'https://campus.example.edu',
+    );
+  });
+
+  it('serves the SPA when APP_ORIGIN is unset', async () => {
+    const clientDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'campus360-client-'));
+    fs.writeFileSync(path.join(clientDistDir, 'index.html'), '<!doctype html><title>Campus360</title>');
+
+    try {
+      const config = loadConfig({
+        NODE_ENV: 'test',
+        PORT: '3000',
+        JWT_SECRET: 'integration-test-jwt-secret-min-32-characters!',
+        OTP_SECRET: 'integration-test-otp-hmac-secret-32-characters!',
+      });
+      expect(config.appOrigin).toBe('http://localhost:3000');
+
+      const response = await request(createApp({ config, clientDistDir })).get('/');
+      expect(response.status).toBe(200);
+      expect(response.type).toBe('text/html');
+    } finally {
+      fs.rmSync(clientDistDir, { recursive: true, force: true });
+    }
   });
 
   it('does not serve client static files from a Vercel function', async () => {

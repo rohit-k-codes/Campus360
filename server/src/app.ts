@@ -1,6 +1,6 @@
 import path from 'node:path';
 import compression from 'compression';
-import express, { type Express } from 'express';
+import express, { type Express, type Request } from 'express';
 import helmet from 'helmet';
 import { fileURLToPath } from 'node:url';
 import type { AppConfig } from './config/env.js';
@@ -28,6 +28,20 @@ export interface AppDependencies {
   authService?: AuthService;
   geminiService?: GeminiService;
   emailService?: EmailService;
+}
+
+function getOrigin(value: string): string | undefined {
+  try {
+    const origin = new URL(value).origin;
+    return origin === 'null' ? undefined : origin;
+  } catch {
+    return undefined;
+  }
+}
+
+function getRequestOrigin(req: Request): string | undefined {
+  const host = req.get('host');
+  return host ? getOrigin(`${req.protocol}://${host}`) : undefined;
 }
 
 export function createApp(deps: AppDependencies): Express {
@@ -140,22 +154,21 @@ export function createApp(deps: AppDependencies): Express {
     });
   }
 
-  // Strict CORS locked to APP_ORIGIN, with the local server origin allowed in development.
+  // API requests may come from the configured origin or the server's own origin.
   app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
-    const allowedOrigin =
-      config.nodeEnv === 'production'
-        ? config.appOrigin
-        : config.nodeEnv === 'development'
-          ? `http://localhost:${config.port}`
-          : config.appOrigin;
-    if (origin && origin !== allowedOrigin) {
+    const normalizedOrigin = origin ? getOrigin(origin) : undefined;
+    if (
+      origin &&
+      (!normalizedOrigin ||
+        (normalizedOrigin !== getRequestOrigin(req) && normalizedOrigin !== config.appOrigin))
+    ) {
       res.status(403).json({
         error: { code: 'CORS_FORBIDDEN', message: 'Origin is not allowed.' },
       });
       return;
     }
-    if (origin === allowedOrigin) {
+    if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');

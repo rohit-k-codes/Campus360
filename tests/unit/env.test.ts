@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../../server/src/config/env.js';
+import { logger } from '../../server/src/utils/logger.js';
 
 function configFor(overrides: NodeJS.ProcessEnv = {}) {
   return loadConfig({
@@ -41,6 +42,16 @@ describe('environment configuration', () => {
         VERCEL_URL: 'campus-preview.vercel.app',
       }).appOrigin,
     ).toBe('https://campus.example.edu');
+  });
+
+  it('defaults the app origin to the local server origin when APP_ORIGIN is unset', () => {
+    const warning = vi.spyOn(logger, 'warn');
+    try {
+      expect(configFor({ PORT: '3000' }).appOrigin).toBe('http://localhost:3000');
+      expect(warning).toHaveBeenCalledWith('APP_ORIGIN is unset; defaulting to the server origin');
+    } finally {
+      warning.mockRestore();
+    }
   });
 
   it('enables demo login by default only in development', () => {

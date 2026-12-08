@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
+import { logger } from '../utils/logger.js';
 
 const MIN_SECRET_LENGTH = 32;
 
@@ -90,14 +91,14 @@ function normalizeSmtpPass(raw: string): string {
   return raw.replace(/[\s"']/g, '');
 }
 
-function resolveAppOrigin(appOrigin?: string, vercelUrl?: string): string {
+function resolveAppOrigin(appOrigin: string | undefined, vercelUrl: string | undefined, port: number): string {
   const candidate =
     appOrigin ??
     (vercelUrl
       ? /^https?:\/\//i.test(vercelUrl)
         ? vercelUrl
         : `https://${vercelUrl}`
-      : 'http://localhost:5173');
+      : `http://localhost:${port}`);
   return new URL(candidate).origin;
 }
 
@@ -114,6 +115,9 @@ export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
   }
 
   const data = parsed.data;
+  if (!data.APP_ORIGIN) {
+    logger.warn('APP_ORIGIN is unset; defaulting to the server origin');
+  }
   const smtpPass = normalizeSmtpPass(data.SMTP_PASS);
   const smtpSecureExplicit = data.SMTP_SECURE.trim().toLowerCase();
   const smtpSecure =
@@ -126,7 +130,7 @@ export function loadConfig(envSource?: NodeJS.ProcessEnv): AppConfig {
   return {
     nodeEnv: data.NODE_ENV,
     port: data.PORT,
-    appOrigin: resolveAppOrigin(data.APP_ORIGIN, data.VERCEL_URL),
+    appOrigin: resolveAppOrigin(data.APP_ORIGIN, data.VERCEL_URL, data.PORT),
     jwtSecret: data.JWT_SECRET,
     otpHmacSecret: data.OTP_SECRET,
     sessionTtlMinutes: data.SESSION_TTL_MINUTES,
