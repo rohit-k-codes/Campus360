@@ -1,8 +1,8 @@
-import fs from 'node:fs';
 import path from 'node:path';
 import compression from 'compression';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { fileURLToPath } from 'node:url';
 import type { AppConfig } from './config/env.js';
 import { loadCatalog, type StaticCatalog } from './core/catalog.js';
 import {
@@ -23,6 +23,7 @@ import { EmailService } from './services/email/emailService.js';
 
 export interface AppDependencies {
   config: AppConfig;
+  clientDistDir?: string;
   catalog?: StaticCatalog;
   authService?: AuthService;
   geminiService?: GeminiService;
@@ -98,16 +99,63 @@ export function createApp(deps: AppDependencies): Express {
     next();
   });
 
-  // Strict CORS locked to APP_ORIGIN
-  app.use((req, res, next) => {
+  app.use(compression());
+
+  app.get('/.well-known/security.txt', (_req, res) => {
+    res
+      .type('text/plain')
+      .send(
+        'Contact: mailto:security@campus360.local\nExpires: 2027-12-31T23:59:59.000Z\nPreferred-Languages: en\nCanonical: https://campus360.example/.well-known/security.txt\n',
+      );
+  });
+
+  const clientDistDir = deps.clientDistDir ?? resolveClientDistDir();
+
+  if (!process.env.VERCEL) {
+    app.use(
+      '/assets',
+      express.static(path.join(clientDistDir, 'assets'), {
+        immutable: true,
+        maxAge: '1y',
+        index: false,
+      }),
+    );
+    app.use(
+      express.static(clientDistDir, {
+        maxAge: 0,
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('.html')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      }),
+    );
+    app.get('*', (req, res, next) => {
+      if (req.path === '/api' || req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      res.sendFile(path.join(clientDistDir, 'index.html'));
+    });
+  }
+
+  // Strict CORS locked to APP_ORIGIN, with the local server origin allowed in development.
+  app.use('/api', (req, res, next) => {
     const origin = req.headers.origin;
-    if (origin && origin !== config.appOrigin) {
+    const allowedOrigin =
+      config.nodeEnv === 'production'
+        ? config.appOrigin
+        : config.nodeEnv === 'development'
+          ? `http://localhost:${config.port}`
+          : config.appOrigin;
+    if (origin && origin !== allowedOrigin) {
       res.status(403).json({
         error: { code: 'CORS_FORBIDDEN', message: 'Origin is not allowed.' },
       });
       return;
     }
-    if (origin === config.appOrigin) {
+    if (origin === allowedOrigin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Vary', 'Origin');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -120,23 +168,13 @@ export function createApp(deps: AppDependencies): Express {
     next();
   });
 
-  app.use(compression());
-
-  app.get('/.well-known/security.txt', (_req, res) => {
-    res
-      .type('text/plain')
-      .send(
-        'Contact: mailto:security@campus360.local\nExpires: 2027-12-31T23:59:59.000Z\nPreferred-Languages: en\nCanonical: https://campus360.example/.well-known/security.txt\n',
-      );
-  });
-
   const requireAuth = createRequireAuth(authService);
 
   // Mount officer CSV route before the 100kb global JSON cap so valid CSVs up to 512kb work
   app.use('/api/officer', requireAuth, requireOfficerDashboardAccess, createOfficerRouter(catalog));
 
-  // Strict 100 KB JSON-only body parser for all other API routes
-  app.use(express.json({ limit: '100kb', type: 'application/json' }));
+  // Strict 100 KB JSON-only body parser for all API routes
+  app.use('/api', express.json({ limit: '100kb', type: 'application/json' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -170,44 +208,18 @@ export function createApp(deps: AppDependencies): Express {
   );
   app.use('/api/email', requireAuth, createEmailRouter({ config, catalog, emailService }));
 
-  // Serve built React SPA in production
-  const clientDistDir = path.resolve(process.cwd(), 'dist/client');
-  // The static directory is deployment configuration, never derived from request data.
-  // eslint-disable-next-line security/detect-non-literal-fs-filename
-  if (!process.env.VERCEL && fs.existsSync(clientDistDir)) {
-    app.use(
-      '/assets',
-      express.static(path.join(clientDistDir, 'assets'), {
-        immutable: true,
-        maxAge: '1y',
-        index: false,
-      }),
-    );
-    app.use(
-      express.static(clientDistDir, {
-        maxAge: 0,
-        index: false,
-        setHeaders: (res, filePath) => {
-          if (filePath.endsWith('.html')) {
-            res.setHeader('Cache-Control', 'no-cache');
-          }
-        },
-      }),
-    );
-    app.get('*', (req, res, next) => {
-      if (req.path.startsWith('/api/')) {
-        next();
-        return;
-      }
-      res.sendFile(path.join(clientDistDir, 'index.html'));
-    });
-  }
-
-  app.use('/api/*', (_req, res) => {
+  app.use('/api', (_req, res) => {
     res.status(404).json({ error: { code: 'NOT_FOUND', message: 'API route not found' } });
   });
 
   app.use(errorHandler);
 
   return app;
+}
+
+export function resolveClientDistDir(): string {
+  const moduleDir = path.dirname(fileURLToPath(import.meta.url));
+  const isCompiledServer =
+    path.basename(path.resolve(moduleDir, '../../..')) === 'dist';
+  return path.resolve(moduleDir, isCompiledServer ? '../../../client' : '../../dist/client');
 }

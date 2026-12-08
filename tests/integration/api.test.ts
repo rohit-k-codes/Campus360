@@ -1,3 +1,6 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import request from 'supertest';
 import { describe, expect, it, vi } from 'vitest';
 import { createApp } from '../../server/src/app.js';
@@ -117,6 +120,63 @@ describe('Campus360 API Integration', () => {
     const unknownApi = await request(app).get('/api/not-a-route');
     expect(unknownApi.status).toBe(404);
     expect(unknownApi.body.error.code).toBe('NOT_FOUND');
+  });
+
+  it('serves built assets and the SPA while returning JSON for unknown API paths', async () => {
+    const clientDistDir = fs.mkdtempSync(path.join(os.tmpdir(), 'campus360-client-'));
+    const assetsDir = path.join(clientDistDir, 'assets');
+    fs.mkdirSync(assetsDir);
+    fs.writeFileSync(path.join(clientDistDir, 'index.html'), '<!doctype html><title>Campus360</title>');
+    fs.writeFileSync(path.join(assetsDir, 'index-test.js'), 'console.log("built");');
+    fs.writeFileSync(path.join(assetsDir, 'index-test.css'), 'body { color: black; }');
+
+    try {
+      const staticApp = createApp({
+        config: loadConfig({
+          NODE_ENV: 'test',
+          PORT: '3001',
+          APP_ORIGIN: 'http://localhost:5173',
+          JWT_SECRET: 'integration-test-jwt-secret-min-32-characters!',
+          OTP_SECRET: 'integration-test-otp-hmac-secret-32-characters!',
+          GEMINI_API_KEY: '',
+        }),
+        clientDistDir,
+      });
+      const [html, script, stylesheet, unknownApi] = await Promise.all([
+        request(staticApp).get('/'),
+        request(staticApp).get('/assets/index-test.js').set('Origin', 'http://localhost:3000'),
+        request(staticApp).get('/assets/index-test.css').set('Origin', 'http://localhost:3000'),
+        request(staticApp).get('/api/x'),
+      ]);
+
+      expect(html.status).toBe(200);
+      expect(html.type).toBe('text/html');
+      expect(script.status).toBe(200);
+      expect(script.type).toBe('application/javascript');
+      expect(stylesheet.status).toBe(200);
+      expect(stylesheet.type).toBe('text/css');
+      expect(unknownApi.status).toBe(404);
+      expect(unknownApi.type).toBe('application/json');
+      expect(unknownApi.body.error.code).toBe('NOT_FOUND');
+    } finally {
+      fs.rmSync(clientDistDir, { recursive: true, force: true });
+    }
+  });
+
+  it('allows the development server origin for same-origin API requests', async () => {
+    const config = loadConfig({
+      NODE_ENV: 'development',
+      PORT: '3000',
+      APP_ORIGIN: 'http://localhost:5173',
+      JWT_SECRET: 'development-origin-test-jwt-secret-at-least-32',
+      OTP_SECRET: 'development-origin-test-otp-secret-at-least-32',
+    });
+    const response = await request(createApp({ config }))
+      .get('/api/health')
+      .set('Origin', 'http://localhost:3000');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['access-control-allow-origin']).toBe('http://localhost:3000');
   });
 
   it('does not serve client static files from a Vercel function', async () => {
