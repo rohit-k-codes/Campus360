@@ -6,9 +6,9 @@ const root = process.cwd();
 const ignored = new Set(['.git', 'node_modules', 'dist', 'coverage']);
 const patterns = [
   /(?:AIza[0-9A-Za-z_-]{20,})/,
-  /(?:GEMINI_API_KEY\s*=\s*(?!$)[^\r\n]+)/i,
-  /(?:SMTP_PASS\s*=\s*(?!$)[^\r\n]+)/i,
-  /(?:JWT_SECRET\s*=\s*(?!replace-with)[^\r\n]+)/i,
+  /(?:GEMINI_API_KEY[ \t]*=[ \t]*(?!$|\r?\n)[^\r\n]+)/im,
+  /(?:SMTP_PASS[ \t]*=[ \t]*(?!$|\r?\n)[^\r\n]+)/im,
+  /(?:JWT_SECRET[ \t]*=[ \t]*(?!replace-with)[^\r\n]+)/im,
 ];
 
 function scan(dir) {
